@@ -126,7 +126,6 @@ body.kb .selbar { bottom: 52px; }
     <div class="pad">
       <button class="key small" id="kTurnL" title="Type the angle, then press: next wall turns left (L)">Turn L</button>
       <button class="key small" id="kTurnR" title="Type the angle, then press: next wall turns right (R)">Turn R</button>
-      <button class="key small" id="kSplay" title="Enter the run along and across; draws one straight wall (S)">Splay</button>
     </div>
     <div class="cap">Sketch</div>
     <div class="pad">
@@ -143,9 +142,9 @@ body.kb .selbar { bottom: 52px; }
     <svg id="sheet" xmlns="http://www.w3.org/2000/svg"></svg>
     <div class="readout"><span class="buf" id="buf"></span><span class="hint" id="hint"></span></div>
     <div class="kbbar" id="kbbar">
-      <span class="tip">Move the dot, <kbd>Space</kbd> sets the first point, then length + <kbd>←</kbd><kbd>↑</kbd><kbd>→</kbd><kbd>↓</kbd> · click the red ring to close</span>
-      <button data-do="kMove">Set point<kbd>Space</kbd></button><button data-do="kClose">Close<kbd>C</kbd></button>
-      <button data-do="kTurnL">Turn L<kbd>L</kbd></button><button data-do="kTurnR">Turn R<kbd>R</kbd></button><button data-do="kSplay">Splay<kbd>S</kbd></button>
+      <span class="tip">Length + <kbd>←</kbd><kbd>↑</kbd><kbd>→</kbd><kbd>↓</kbd> moves the dot · <kbd>Space</kbd> or <kbd>Enter</kbd> sets each point</span>
+      <button data-do="kMove">Set point<kbd>Space</kbd><kbd>Enter</kbd></button><button data-do="kClose">Close<kbd>C</kbd></button>
+      <button data-do="kTurnL">Turn L<kbd>L</kbd></button><button data-do="kTurnR">Turn R<kbd>R</kbd></button>
       <button data-do="kUndo">Undo<kbd>⌘Z</kbd></button><button data-do="kRedo">Redo<kbd>⇧⌘Z</kbd></button><button data-do="kZout">Zoom −<kbd>[</kbd></button><button data-do="kZin">Zoom +<kbd>]</kbd></button><button data-do="kFit">Fit<kbd>F</kbd></button>
     </div>
     <div class="selbar" id="selbar">
@@ -170,7 +169,7 @@ body.kb .selbar { bottom: 52px; }
       <button class="key small" data-k="*">×</button><button class="key small" data-k="/">÷</button>
     </div>
     <div class="pad">
-      <button class="key enter" id="kEnter">Enter</button>
+      <button class="key enter" id="kEnter" title="Set the point here (Space or Enter)">Set point</button>
     </div>
   </div>
 </div>
@@ -180,8 +179,8 @@ body.kb .selbar { bottom: 52px; }
   <h2 id="sumtitle">Area summary</h2>
   <div id="sumtable"></div>
   <p class="help">
-    The dot moves freely until you press Set point: type a distance and tap a direction to move it, tap the arrows alone to walk it half a metre, or tap the sheet. After Set point, a length and a direction draw a wall (or the direction first, then the length and Enter). When the area closes, the dot is free again. Tap a faint circle to run the wall to that point; tap the first point to close the area.
-    Keyboard: number keys, arrow keys, <kbd>Home</kbd> <kbd>PgUp</kbd> <kbd>End</kbd> <kbd>PgDn</kbd> for diagonals, <kbd>Enter</kbd>, <kbd>Space</kbd> set point, <kbd>C</kbd> close, <kbd>L</kbd>/<kbd>R</kbd> turn, <kbd>S</kbd> splay, <kbd>F</kbd> fit, <kbd>Esc</kbd> clear.
+    Moving the dot never draws: type a distance and tap a direction, tap the arrows alone to walk it half a metre, or tap the sheet. Set point (Space or Enter) does the drawing: the first press sets the area's first point, and each press after that sets the end of a wall, shown dashed until you set it. Tap the first point (red ring) to close the area, or move the dot onto it and set the point.
+    Keyboard: number keys, arrow keys, <kbd>Home</kbd> <kbd>PgUp</kbd> <kbd>End</kbd> <kbd>PgDn</kbd> for diagonals, <kbd>Space</kbd> or <kbd>Enter</kbd> set point, <kbd>C</kbd> close, <kbd>L</kbd>/<kbd>R</kbd> turn, <kbd>F</kbd> fit, <kbd>Esc</kbd> clear.
     Lengths accept sums such as 3.2+1.45. Tap an area to edit, move, reopen or delete it; drag its label to shift the label.
   </p>
 </div>
@@ -365,7 +364,7 @@ const STORE = 'building-area-calc.job';
 // ---- state -------------------------------------------------------------------------------------
 // Everything undo should restore lives in `state`. The view and what is being typed live in `ui`.
 let state = fresh();
-function fresh() { return { name: '', areas: [], draft: null, cursor: { x: 0, y: 0 }, lastBearing: 0, splayFrom: null, nextId: 1, lastLevel: 'Ground' }; }
+function fresh() { return { name: '', areas: [], draft: null, cursor: { x: 0, y: 0 }, lastBearing: 0, nextId: 1, lastLevel: 'Ground' }; }
 const ui = { tapGuard: 400, buffer: '', pending: null, selected: null, hint: '', warn: false, view: { scale: 40, ox: 300, oy: 300 }, sized: false };
 let undoStack = [], redoStack = [];
 
@@ -387,98 +386,67 @@ function persist() { try { localStorage.setItem(STORE, JSON.stringify(state)); }
 function say(text, warn) { ui.hint = text; ui.warn = !!warn; paintReadout(); }
 
 // ---- drawing actions ---------------------------------------------------------------------------
+// The dot always moves freely and a move never draws. Set point (Space or Enter) does the drawing: the first
+// press sets an area's first point, each later press sets the end of a wall from the last point to the dot.
 function typed() { return ui.buffer === '' ? null : Core.parseExpr(ui.buffer); }
+const anchor = () => state.draft ? state.draft.pts[state.draft.pts.length - 1] : null;
 
-function pressDir(bearing) {
+function pressDir(bearing) { const v = typed(); go(bearing, v === null ? 0.5 : v); }   // an arrow alone walks half a metre
+function enter() {              // Enter: run a typed length along a turned direction, otherwise set the point
   const v = typed();
-  if (v === null) {
-    if (!state.draft && !selectedArea()) return go(bearing, 0.5);        // no point set: the arrows walk the dot half a metre
-    ui.pending = bearing; say('Now type the length and press Enter.'); render(); return;
-  }
-  go(bearing, v);
-}
-function enter() {
-  const v = typed();
-  if (v === null) return say('Type a length first.');
-  if (ui.pending === null) return say('Tap a direction for this length.');
+  if (v === null) return setPoint();
+  if (ui.pending === null) return say('Tap a direction for this length.', true);
   go(ui.pending, v);
 }
 function go(bearing, len) {
   if (!(len > 0)) { say('That length does not read as a number above zero.', true); return; }
-  ui.buffer = '';
+  ui.buffer = ''; ui.pending = null;
   const sel = selectedArea();
   if (sel && !state.draft) {                       // an area is selected: the arrows move it
     mutate(() => { const d = Core.step({ x: 0, y: 0 }, bearing, len); sel.pts = sel.pts.map(p => ({ x: Core.r6(p.x + d.x), y: Core.r6(p.y + d.y) })); });
     return say('Moved ' + Core.areaName(sel) + ' by ' + f2(len) + ' m.');
   }
-  const p = Core.step(state.cursor, bearing, len);
-  if (!state.draft || state.splayFrom) {            // no first point set yet (or mid-splay): the dot moves, nothing is drawn
-    mutate(() => { state.cursor = p; state.lastBearing = bearing; });
-    return say(state.splayFrom ? 'Splay: enter the other run if there is one, then press Splay again.' : '');
-  }
-  ui.pending = bearing;
-  let closed = false;
-  mutate(() => { state.lastBearing = bearing; closed = wallTo(p); });
-  if (closed) askType(); else say('');
+  mutate(() => { state.cursor = Core.step(state.cursor, bearing, len); });
+  say('');
 }
-// Adds a wall from the cursor to p. Returns true when it lands on the first point (shape complete).
-function wallTo(p) {
-  if (Core.same(p, state.cursor)) return false;
-  state.draft.pts.push(p); state.cursor = { ...p };
-  return state.draft.pts.length >= 4 && Core.same(p, state.draft.pts[0]);
-}
-function tapPoint(p) {                              // a corner, a suggested point, or the first point
-  if (state.splayFrom) return say('Finish the splay first (press Splay again).', true);
-  if (state.draft) {
-    const first = state.draft.pts[0];
-    if (Core.same(p, first)) return closeArea();
-    if (Core.same(p, state.cursor)) return;
-    mutate(() => { state.lastBearing = Core.bearingOf(state.cursor, p); wallTo(p); });
-    return say('');
-  }
+function tapPoint(p) {                              // a corner, a suggested point, the first point, or the sheet
+  const d = state.draft;
+  if (d && d.pts.length >= 3 && Core.same(p, d.pts[0])) return closeArea();
   ui.selected = null;
+  if (Core.same(p, state.cursor)) return;
   mutate(() => { state.cursor = { x: p.x, y: p.y }; });
   say('');
 }
 function closeArea() {
   const d = state.draft;
-  if (!d || Core.ring(d.pts).length < 3) return say('An area needs at least three walls before it can close.', true);
-  if (state.splayFrom) return say('Finish the splay first (press Splay again).', true);
+  if (!d || Core.ring(d.pts).length < 3) return say('An area needs at least three points before it can close.', true);
   askType();
 }
-// The dot moves freely until a first point is set; walls are drawn only from then until the area closes.
 function setPoint() {
-  if (selectedArea()) { ui.selected = null; }
-  if (state.draft) {
-    if (state.draft.pts.length > 1) return say('This area is in progress. Close it, or Undo back to its first point.', true);
+  if (ui.buffer !== '') return say('Tap a direction for ' + ui.buffer + ' first, then set the point.', true);
+  if (selectedArea()) ui.selected = null;
+  if (!state.draft) {
+    ui.pending = null;
+    mutate(() => { state.draft = { pts: [{ ...state.cursor }] }; });
+    return say('');
+  }
+  const a = anchor(), c = state.cursor, n = state.draft.pts.length;
+  if (Core.same(a, c)) {
+    if (n > 1) return say('Move the dot to the end of the next wall first.', true);
     mutate(() => { state.draft = null; });
     return say('First point lifted. The dot moves freely again.');
   }
-  ui.pending = null;
-  mutate(() => { state.draft = { pts: [{ ...state.cursor }] }; });
-  say('First point set. Type a length and a direction to draw the first wall.');
+  if (n >= 3 && Core.same(c, state.draft.pts[0])) return closeArea();      // the dot is back on the first point
+  mutate(() => { state.lastBearing = Core.bearingOf(a, c); state.draft.pts.push({ ...c }); });
+  say('');
 }
 function turn(side) {
   const v = typed();
   if (v === null || !(v > 0 && v < 360)) return say('Type the turn angle in degrees first, then press Turn ' + (side < 0 ? 'L' : 'R') + '.', true);
   ui.buffer = '';
   ui.pending = Core.norm360(state.lastBearing + side * v);
-  say('Turned ' + (side < 0 ? 'left ' : 'right ') + f2(v).replace(/\.?0+$/, '') + '°. Now type the wall length and press Enter.');
+  say('Turned ' + (side < 0 ? 'left ' : 'right ') + f2(v).replace(/\.?0+$/, '') + '°. Type the wall length and press Enter, then Enter again to set the point.');
   render();
-}
-function toggleSplay() {
-  if (!state.draft) return say('Set the first point before a splay.', true);
-  if (!state.splayFrom) {
-    mutate(() => { state.splayFrom = { ...state.cursor }; });
-    return say('Splay: enter how far the wall runs each way (for example 2 right, then 1.5 up), then press Splay again.');
-  }
-  let closed = false;
-  mutate(() => {
-    const to = { ...state.cursor };
-    state.cursor = { ...state.splayFrom }; state.splayFrom = null;
-    if (!Core.same(to, state.cursor)) { state.lastBearing = Core.bearingOf(state.cursor, to); closed = wallTo(to); }
-  });
-  if (closed) askType(); else say('');
 }
 
 // ---- areas -------------------------------------------------------------------------------------
@@ -548,6 +516,7 @@ text{font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;fill:#1828
 .lab2{font-size:15px;font-weight:700;text-anchor:middle;paint-order:stroke;stroke:#fff;stroke-width:4px;stroke-linejoin:round}
 .neg{fill:#b3312c}
 .draft{fill:none;stroke:#0a6a6a;stroke-width:2.5;stroke-linejoin:round}
+.rubber{stroke:#0a6a6a;stroke-width:2.5;stroke-dasharray:9 6}.rub{fill:#0a6a6a;font-weight:700}
 .closing{stroke:#7b8a8e;stroke-width:1.5;stroke-dasharray:6 5}
 .guide{stroke:#a85a12;stroke-width:1.5;stroke-dasharray:3 4}
 .vx{fill:#0a6a6a}.first{fill:#fff;stroke:#b3312c;stroke-width:3}
@@ -566,8 +535,8 @@ function fitView(w, h, pad) {
   return { scale, ox: w / 2 - (b.x0 + b.x1) / 2 * scale, oy: h / 2 + (b.y0 + b.y1) / 2 * scale };
 }
 function suggestions() {
-  const d = state.draft; if (!d || d.pts.length < 2 || state.splayFrom) return [];
-  const s = d.pts[0], c = state.cursor;
+  const d = state.draft; if (!d || d.pts.length < 2) return [];
+  const s = d.pts[0], c = d.pts[d.pts.length - 1];
   return [{ x: s.x, y: c.y }, { x: c.x, y: s.y }].filter(p => !Core.same(p, c) && !Core.same(p, s));
 }
 // Builds the sketch for a view {scale, ox, oy}. `live` adds the cursor, tap targets and the area in progress.
@@ -622,25 +591,25 @@ function buildSVG(v, w, h, live) {
   if (!live) return s;
   const d = state.draft, c = state.cursor;
   if (d) {
-    const first = d.pts[0];
+    const first = d.pts[0], last = d.pts[d.pts.length - 1];
     if (d.pts.length > 1) {
       s += `<polyline class="draft" pointer-events="none" points="${P(d.pts)}"/><g pointer-events="none">${dims(d.pts, false)}</g>`;
-      const gap = Core.dist(c, first);
-      if (gap >= Core.EPS && d.pts.length > 2 && !state.splayFrom) s += `<line class="closing" pointer-events="none" x1="${n1(X(c.x))}" y1="${n1(Y(c.y))}" x2="${n1(X(first.x))}" y2="${n1(Y(first.y))}"/>` +
-        `<text class="dim" pointer-events="none" fill="#7b8a8e" x="${n1((X(c.x) + X(first.x)) / 2)}" y="${n1((Y(c.y) + Y(first.y)) / 2 - 6)}">${f2(gap)} to close</text>`;
+      const gap = Core.dist(last, first);
+      if (gap >= Core.EPS && d.pts.length > 2) s += `<line class="closing" pointer-events="none" x1="${n1(X(last.x))}" y1="${n1(Y(last.y))}" x2="${n1(X(first.x))}" y2="${n1(Y(first.y))}"/>` +
+        `<text class="dim" pointer-events="none" fill="#7b8a8e" x="${n1((X(last.x) + X(first.x)) / 2)}" y="${n1((Y(last.y) + Y(first.y)) / 2 - 6)}">${f2(gap)} to close</text>`;
+    }
+    if (!Core.same(last, c)) {                       // wall not set yet: dashed from the last point to the dot
+      const len = Core.dist(last, c), nx = (c.y - last.y) / len, ny = (c.x - last.x) / len;
+      s += `<line class="rubber" pointer-events="none" x1="${n1(X(last.x))}" y1="${n1(Y(last.y))}" x2="${n1(X(c.x))}" y2="${n1(Y(c.y))}"/>` +
+        `<text class="dim rub" pointer-events="none" x="${n1((X(last.x) + X(c.x)) / 2 + nx * 16)}" y="${n1((Y(last.y) + Y(c.y)) / 2 + ny * 16 + 4)}">${f2(len)}</text>`;
     }
     for (const p of suggestions()) s += `<circle class="sugg" data-k="pt" data-x="${p.x}" data-y="${p.y}" cx="${n1(X(p.x))}" cy="${n1(Y(p.y))}" r="15"/>`;
-    d.pts.slice(1, -1).forEach(p => { s += `<circle class="vx" pointer-events="none" cx="${n1(X(p.x))}" cy="${n1(Y(p.y))}" r="4"/>`; });
+    d.pts.slice(1).forEach(p => { s += `<circle class="vx" pointer-events="none" cx="${n1(X(p.x))}" cy="${n1(Y(p.y))}" r="4"/>`; });
     s += `<circle class="first" pointer-events="none" cx="${n1(X(first.x))}" cy="${n1(Y(first.y))}" r="7"/>` +
       `<circle class="hit" data-k="pt" data-x="${first.x}" data-y="${first.y}" cx="${n1(X(first.x))}" cy="${n1(Y(first.y))}" r="20"/>`;
   }
   // Corners of finished areas: tap to put the cursor there, or to run the wall in progress to it.
   for (const a of state.areas) for (const p of a.pts) s += `<circle class="hit" data-k="pt" data-x="${p.x}" data-y="${p.y}" cx="${n1(X(p.x))}" cy="${n1(Y(p.y))}" r="13"/>`;
-  if (state.splayFrom) {
-    const f = state.splayFrom;
-    s += `<line class="guide" pointer-events="none" x1="${n1(X(f.x))}" y1="${n1(Y(f.y))}" x2="${n1(X(c.x))}" y2="${n1(Y(c.y))}"/>`;
-    if (!Core.same(f, c)) s += `<text class="dim" pointer-events="none" x="${n1((X(f.x) + X(c.x)) / 2)}" y="${n1((Y(f.y) + Y(c.y)) / 2 - 8)}">${f2(Core.dist(f, c))}</text>`;
-  }
   const cx = X(c.x), cy = Y(c.y);
   s += `<g pointer-events="none"><circle class="cur" cx="${n1(cx)}" cy="${n1(cy)}" r="9"/><path class="cur" d="M${n1(cx - 15)} ${n1(cy)}H${n1(cx + 15)}M${n1(cx)} ${n1(cy - 15)}V${n1(cy + 15)}"/>`;
   if (ui.pending !== null && !ui.selected) {                 // small arrow: which way the next wall will run
@@ -657,8 +626,6 @@ function render() {
   document.querySelectorAll('#dpad [data-dir]').forEach(b => b.classList.toggle('on', ui.pending !== null && Math.abs(+b.dataset.dir - ui.pending) < 0.01));
   $('kMove').classList.toggle('on', !!state.draft);
   document.querySelector('#kbbar [data-do=kMove]').classList.toggle('on', !!state.draft);
-  document.querySelector('#kbbar [data-do=kSplay]').classList.toggle('on', !!state.splayFrom);
-  $('kSplay').classList.toggle('on', !!state.splayFrom);
   const sel = selectedArea();
   $('selbar').classList.toggle('show', !!sel);
   if (sel) $('selname').textContent = sel.level + ' · ' + Core.areaName(sel) + ' (type a distance + arrow to move it)';
@@ -668,8 +635,13 @@ function render() {
 function paintReadout() {
   $('buf').textContent = ui.buffer; $('buf').style.visibility = ui.buffer ? 'visible' : 'hidden';
   let h = ui.hint;
-  if (!h) h = state.draft ? (state.draft.pts.length > 2 ? 'Tap the first point (red ring) to close the area.' : state.draft.pts.length > 1 ? 'Keep adding walls.' : 'First point set. Type a length and a direction.')
-    : (ui.selected ? '' : 'Move the dot to where the area starts (length + arrow, arrows alone, or tap), then press Set point.');
+  if (!h && state.draft) {
+    const d = state.draft, last = d.pts[d.pts.length - 1], moved = !Core.same(last, state.cursor);
+    h = moved ? (d.pts.length >= 3 && Core.same(state.cursor, d.pts[0]) ? 'Press Space or Enter to close the area.' : 'Press Space or Enter to set this point.')
+      : d.pts.length > 2 ? 'Move the dot to the next corner, or tap the first point (red ring) to close.'
+      : 'Type a length and a direction to move the dot to the end of the wall.';
+  }
+  if (!h && !ui.selected) h = 'Move the dot to where the area starts (length + arrow, arrows alone, or tap), then press Space or Enter.';
   $('hint').textContent = h; $('hint').className = 'hint' + (ui.warn ? ' warn' : ''); $('hint').style.visibility = h ? 'visible' : 'hidden';
 }
 function summaryHTML() {
@@ -760,7 +732,6 @@ function endPointer(e) {
     ui.selected = ui.selected === g.id ? null : g.id; ui.buffer = ''; say(''); return render();
   }
   if (ui.selected) { ui.selected = null; say(''); return render(); }
-  if (state.draft) return;                                       // a stray tap must not move a wall in progress
   const v = ui.view, snap = n => Math.round(n * 2) / 2;          // empty space: place the cursor on the half-metre grid
   tapPoint({ x: snap((g.start.x - v.ox) / v.scale), y: snap((v.oy - g.start.y) / v.scale) });
 }
@@ -780,7 +751,7 @@ $('keypad').parentElement.addEventListener('click', e => { const b = e.target.cl
 $('dpad').addEventListener('click', e => { const b = e.target.closest('[data-dir]'); if (b) pressDir(+b.dataset.dir); });
 $('kEnter').onclick = enter; $('kMove').onclick = setPoint; $('kUndo').onclick = undo; $('kRedo').onclick = redo;
 $('kClose').onclick = closeArea; $('kFit').onclick = fit; $('kZin').onclick = () => zoomBtn(1.25); $('kZout').onclick = () => zoomBtn(0.8);
-$('kTurnL').onclick = () => turn(-1); $('kTurnR').onclick = () => turn(1); $('kSplay').onclick = toggleSplay;
+$('kTurnL').onclick = () => turn(-1); $('kTurnR').onclick = () => turn(1);
 // Laptop layout: the keyboard does the work, so the on-screen pads can be hidden to give the sketch the room.
 $('kbbar').addEventListener('click', e => { const b = e.target.closest('[data-do]'); if (b) $(b.dataset.do).onclick(); });
 function setPads(hide) {
@@ -820,7 +791,7 @@ document.addEventListener('keydown', e => {
   if (k === '[') return zoomBtn(0.8);
   if (k === ']') return zoomBtn(1.25);
   if (k === ' ') { e.preventDefault(); return setPoint(); }
-  const map = { p: setPoint, c: closeArea, l: () => turn(-1), r: () => turn(1), s: toggleSplay, f: fit };
+  const map = { p: setPoint, c: closeArea, l: () => turn(-1), r: () => turn(1), f: fit };
   if (map[k.toLowerCase()]) { e.preventDefault(); map[k.toLowerCase()](); }
 });
 
