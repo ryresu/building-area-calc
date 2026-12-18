@@ -14,6 +14,9 @@ Companion to the Plan Area Calculator (`~/Dev/area-calc`), which does land areas
    A grey dashed line shows how far the cursor is from the first point as you go.
 4. Pick the type and the level, and name it if you want. The area is labelled on the sketch and added to the summary.
 
+On a laptop the on-screen arrows and keypad start hidden so the sketch has the room (**Show keypads** in the header
+brings them back; on a touch screen they start shown). Everything works from the keyboard:
+
 Keyboard: number keys, arrow keys, Home / PgUp / End / PgDn for the diagonals, Enter, Backspace, Esc to clear,
 M move, C close, L / R turn, S splay, F fit, Ctrl/Cmd+Z undo, Shift+Ctrl/Cmd+Z redo.
 

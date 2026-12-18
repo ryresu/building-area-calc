@@ -67,6 +67,16 @@ dialog .row { display: flex; justify-content: flex-end; gap: 8px; margin-top: 6p
 .primary { background: var(--accent); color: #fff; border: 1px solid var(--accent); padding: 9px 16px; border-radius: 8px; }
 .help { font-size: 13.5px; color: var(--muted); }
 .help kbd { font: 12px var(--font-num); border: 1px solid var(--line); border-radius: 4px; padding: 0 4px; background: var(--surface); color: var(--ink); }
+.kbbar { display: none; position: absolute; left: 10px; right: 10px; bottom: 10px; gap: 6px; flex-wrap: wrap; align-items: center; pointer-events: none; }
+.kbbar button { pointer-events: auto; padding: 5px 9px; border: 1px solid var(--line); background: rgba(255,255,255,.92); border-radius: 7px; font-size: 13px; }
+.kbbar button.on { background: var(--accent); color: #fff; border-color: var(--accent); }
+.kbbar kbd, .kbbar .tip kbd { font: 11.5px var(--font-num); border: 1px solid var(--line); border-radius: 4px; padding: 0 4px; margin-left: 5px; background: #fff; color: var(--muted); }
+.kbbar .tip { font-size: 13px; background: rgba(255,255,255,.92); padding: 4px 8px; border-radius: 7px; margin-right: auto; }
+.kbbar .tip kbd { margin: 0 2px; }
+body.kb .work { grid-template-columns: minmax(0, 1fr); }
+body.kb #left, body.kb #right { display: none; }
+body.kb .kbbar { display: flex; }
+body.kb .selbar { bottom: 52px; }
 .printonly { display: none; }
 @media (max-width: 860px) {
   .work { grid-template-columns: 1fr 1fr; height: auto; }
@@ -93,6 +103,7 @@ dialog .row { display: flex; justify-content: flex-end; gap: 8px; margin-top: 6p
   <button class="hbtn" id="bPrint">Print / PDF</button>
   <button class="hbtn" id="bPng">Save picture</button>
   <button class="hbtn" id="bCopy">Copy totals</button>
+  <button class="hbtn" id="bPads" title="Show or hide the on-screen arrows and keypad">Hide keypads</button>
   <input type="file" id="file" accept=".json,application/json" hidden>
   <div class="quick" id="quick"></div>
 </header>
@@ -131,6 +142,12 @@ dialog .row { display: flex; justify-content: flex-end; gap: 8px; margin-top: 6p
   <div class="stage" id="stage">
     <svg id="sheet" xmlns="http://www.w3.org/2000/svg"></svg>
     <div class="readout"><span class="buf" id="buf"></span><span class="hint" id="hint"></span></div>
+    <div class="kbbar" id="kbbar">
+      <span class="tip">Type a length, press <kbd>←</kbd><kbd>↑</kbd><kbd>→</kbd><kbd>↓</kbd> · click the red ring to close</span>
+      <button data-do="kMove">Move<kbd>M</kbd></button><button data-do="kClose">Close<kbd>C</kbd></button>
+      <button data-do="kTurnL">Turn L<kbd>L</kbd></button><button data-do="kTurnR">Turn R<kbd>R</kbd></button><button data-do="kSplay">Splay<kbd>S</kbd></button>
+      <button data-do="kUndo">Undo<kbd>⌘Z</kbd></button><button data-do="kRedo">Redo<kbd>⇧⌘Z</kbd></button><button data-do="kFit">Fit<kbd>F</kbd></button>
+    </div>
     <div class="selbar" id="selbar">
       <span id="selname"></span>
       <button class="hbtn" id="sEdit">Edit</button>
@@ -479,6 +496,7 @@ function askType(edit) {
   paintDlg();
   dlgAt = performance.now();
   $('dlg').showModal();
+  $('dlgOk').focus();                      // Enter accepts the suggested type and level
 }
 function paintDlg() {
   $('dlgTypes').innerHTML = Core.TYPES.map(t => `<button class="chip${t.key === dlgCtx.type ? ' on' : ''}" data-type="${t.key}">${t.label}</button>`).join('');
@@ -630,6 +648,8 @@ function render() {
   svg.innerHTML = buildSVG(ui.view, w, h, true);
   document.querySelectorAll('#dpad [data-dir]').forEach(b => b.classList.toggle('on', ui.pending !== null && Math.abs(+b.dataset.dir - ui.pending) < 0.01));
   $('kMove').classList.toggle('on', ui.move);
+  document.querySelector('#kbbar [data-do=kMove]').classList.toggle('on', ui.move);
+  document.querySelector('#kbbar [data-do=kSplay]').classList.toggle('on', !!state.splayFrom);
   $('kSplay').classList.toggle('on', !!state.splayFrom);
   const sel = selectedArea();
   $('selbar').classList.toggle('show', !!sel);
@@ -752,6 +772,14 @@ $('dpad').addEventListener('click', e => { const b = e.target.closest('[data-dir
 $('kEnter').onclick = enter; $('kMove').onclick = toggleMove; $('kUndo').onclick = undo; $('kRedo').onclick = redo;
 $('kClose').onclick = closeArea; $('kFit').onclick = fit; $('kZin').onclick = () => zoomBtn(1.25); $('kZout').onclick = () => zoomBtn(0.8);
 $('kTurnL').onclick = () => turn(-1); $('kTurnR').onclick = () => turn(1); $('kSplay').onclick = toggleSplay;
+// Laptop layout: the keyboard does the work, so the on-screen pads can be hidden to give the sketch the room.
+$('kbbar').addEventListener('click', e => { const b = e.target.closest('[data-do]'); if (b) $(b.dataset.do).onclick(); });
+function setPads(hide) {
+  document.body.classList.toggle('kb', hide); $('bPads').textContent = hide ? 'Show keypads' : 'Hide keypads';
+  try { localStorage.setItem(STORE + '.pads', hide ? 'hide' : 'show'); } catch (e) {}
+  ui.sized = false; render();
+}
+$('bPads').onclick = () => setPads(!document.body.classList.contains('kb'));
 $('sEdit').onclick = () => { const a = selectedArea(); if (a) askType(a); };
 $('sReopen').onclick = () => { const a = selectedArea(); if (a) reopen(a); };
 $('sDelete').onclick = () => { const a = selectedArea(); if (!a) return; ui.selected = null; mutate(() => { state.areas = state.areas.filter(x => x.id !== a.id); }); say('Area deleted. Undo brings it back.'); };
@@ -821,7 +849,10 @@ $('bCopy').onclick = async () => {
 
 try { const saved = JSON.parse(localStorage.getItem(STORE) || 'null'); if (saved && Array.isArray(saved.areas)) state = Object.assign(fresh(), saved); } catch (e) {}
 window.addEventListener('resize', render);
-render();
+{ // first visit: hide the pads on a mouse-and-keyboard machine, show them on a touch screen
+  let pref = null; try { pref = localStorage.getItem(STORE + '.pads'); } catch (e) {}
+  setPads(pref ? pref === 'hide' : matchMedia('(hover: hover) and (pointer: fine)').matches);
+}
 window.__bac = { get state() { return state; }, ui };          // for checks from the console
 })();
 </script>
