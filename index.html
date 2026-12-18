@@ -356,7 +356,13 @@ function mutate(fn) {
   undoStack.push(JSON.stringify(state)); if (undoStack.length > 300) undoStack.shift();
   redoStack = [];
   fn();
-  persist(); render();
+  keepInView(); persist(); render();
+}
+// The sketch must never run off the sheet: if the cursor leaves the visible part, fit everything again.
+function keepInView() {
+  const el = $('sheet'), w = el.clientWidth, h = el.clientHeight, v = ui.view; if (!w) return;
+  const sx = v.ox + state.cursor.x * v.scale, sy = v.oy - state.cursor.y * v.scale;
+  if (sx < 45 || sx > w - 45 || sy < 60 || sy > h - 45) ui.view = fitView(w, h, 70);
 }
 function undo() { if (!undoStack.length) return say('Nothing to undo.'); redoStack.push(JSON.stringify(state)); state = JSON.parse(undoStack.pop()); ui.selected = null; persist(); say(''); render(); }
 function redo() { if (!redoStack.length) return say('Nothing to redo.'); undoStack.push(JSON.stringify(state)); state = JSON.parse(redoStack.pop()); ui.selected = null; persist(); say(''); render(); }
