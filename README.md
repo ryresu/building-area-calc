@@ -18,7 +18,10 @@ On a laptop the on-screen arrows and keypad start hidden so the sketch has the r
 brings them back; on a touch screen they start shown). Everything works from the keyboard:
 
 Keyboard: number keys, arrow keys, Home / PgUp / End / PgDn for the diagonals, Enter, Backspace, Esc to clear,
-M move, C close, L / R turn, S splay, F fit, Ctrl/Cmd+Z undo, Shift+Ctrl/Cmd+Z redo.
+M move, C close, L / R turn, S splay, F fit, [ and ] zoom out and in, Ctrl/Cmd+Z undo, Shift+Ctrl/Cmd+Z redo.
+
+Zoom: the − and + buttons, the mouse wheel or trackpad, a two-finger pinch on a touch screen, or [ and ]. Drag empty
+space to pan. The sketch refits by itself when a wall runs off the sheet, so a large building (a warehouse) stays in view.
 
 ## Walls that are not square
 
