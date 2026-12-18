@@ -579,9 +579,10 @@ function buildSVG(v, w, h, live) {
     const holes = state.areas.filter(o => o !== a && Core.pointIn(Core.centroid(o.pts), a.pts) && Core.area(o.pts) < Core.area(a.pts)).map(o => o.pts);
     const lp = Core.labelPoint(a.pts, holes), lx = X(lp.x + (a.label ? a.label.dx : 0)), ly = Y(lp.y + (a.label ? a.label.dy : 0));
     const A = Core.r2(Core.area(a.pts)) * (a.type === 'void' ? -1 : 1);
+    const axs = a.pts.map(p => p.x), small = (Math.max(...axs) - Math.min(...axs)) * v.scale < 150;   // narrow shape: shorter, smaller label
     top += `<g data-k="label" data-id="${a.id}" style="cursor:grab"><rect class="hit" x="${n1(lx - 70)}" y="${n1(ly - 24)}" width="140" height="48"/>` +
-      `<text class="lab1" x="${n1(lx)}" y="${n1(ly - 5)}">${esc(a.level + ' · ' + Core.areaName(a))}</text>` +
-      `<text class="lab2${A < 0 ? ' neg' : ''}" x="${n1(lx)}" y="${n1(ly + 14)}">${m2(A)}</text></g>`;
+      `<text class="lab1"${small ? ' style="font-size:11.5px"' : ''} x="${n1(lx)}" y="${n1(ly - 5)}">${esc((small ? '' : a.level + ' · ') + Core.areaName(a))}</text>` +
+      `<text class="lab2${A < 0 ? ' neg' : ''}"${small ? ' style="font-size:12.5px"' : ''} x="${n1(lx)}" y="${n1(ly + (small ? 10 : 14))}">${m2(A)}</text></g>`;
   }
   s += top;
   if (!live) return s;
