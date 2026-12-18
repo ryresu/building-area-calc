@@ -116,7 +116,7 @@ body.kb .selbar { bottom: 52px; }
       <button class="key" data-dir="0" title="Up">↑</button>
       <button class="key" data-dir="45" title="North-east (PgUp)">↗</button>
       <button class="key" data-dir="270" title="Left">←</button>
-      <button class="key small" id="kMove" title="Move the cursor without drawing (M)">Move</button>
+      <button class="key small" id="kMove" title="Set the first point of an area here (Space)" style="font-size:12.5px;line-height:1.15">Set<br>point</button>
       <button class="key" data-dir="90" title="Right">→</button>
       <button class="key" data-dir="225" title="South-west (End)">↙</button>
       <button class="key" data-dir="180" title="Down">↓</button>
@@ -143,8 +143,8 @@ body.kb .selbar { bottom: 52px; }
     <svg id="sheet" xmlns="http://www.w3.org/2000/svg"></svg>
     <div class="readout"><span class="buf" id="buf"></span><span class="hint" id="hint"></span></div>
     <div class="kbbar" id="kbbar">
-      <span class="tip">Type a length, press <kbd>←</kbd><kbd>↑</kbd><kbd>→</kbd><kbd>↓</kbd> · click the red ring to close</span>
-      <button data-do="kMove">Move<kbd>M</kbd></button><button data-do="kClose">Close<kbd>C</kbd></button>
+      <span class="tip">Move the dot, <kbd>Space</kbd> sets the first point, then length + <kbd>←</kbd><kbd>↑</kbd><kbd>→</kbd><kbd>↓</kbd> · click the red ring to close</span>
+      <button data-do="kMove">Set point<kbd>Space</kbd></button><button data-do="kClose">Close<kbd>C</kbd></button>
       <button data-do="kTurnL">Turn L<kbd>L</kbd></button><button data-do="kTurnR">Turn R<kbd>R</kbd></button><button data-do="kSplay">Splay<kbd>S</kbd></button>
       <button data-do="kUndo">Undo<kbd>⌘Z</kbd></button><button data-do="kRedo">Redo<kbd>⇧⌘Z</kbd></button><button data-do="kZout">Zoom −<kbd>[</kbd></button><button data-do="kZin">Zoom +<kbd>]</kbd></button><button data-do="kFit">Fit<kbd>F</kbd></button>
     </div>
@@ -180,8 +180,8 @@ body.kb .selbar { bottom: 52px; }
   <h2 id="sumtitle">Area summary</h2>
   <div id="sumtable"></div>
   <p class="help">
-    Type a length, then tap a direction (or the other way round, then Enter). Tap a faint circle to run the wall to that point; tap the first point to close the area.
-    Keyboard: number keys, arrow keys, <kbd>Home</kbd> <kbd>PgUp</kbd> <kbd>End</kbd> <kbd>PgDn</kbd> for diagonals, <kbd>Enter</kbd>, <kbd>M</kbd> move, <kbd>C</kbd> close, <kbd>L</kbd>/<kbd>R</kbd> turn, <kbd>S</kbd> splay, <kbd>F</kbd> fit, <kbd>Esc</kbd> clear.
+    The dot moves freely until you press Set point: type a distance and tap a direction to move it, tap the arrows alone to walk it half a metre, or tap the sheet. After Set point, a length and a direction draw a wall (or the direction first, then the length and Enter). When the area closes, the dot is free again. Tap a faint circle to run the wall to that point; tap the first point to close the area.
+    Keyboard: number keys, arrow keys, <kbd>Home</kbd> <kbd>PgUp</kbd> <kbd>End</kbd> <kbd>PgDn</kbd> for diagonals, <kbd>Enter</kbd>, <kbd>Space</kbd> set point, <kbd>C</kbd> close, <kbd>L</kbd>/<kbd>R</kbd> turn, <kbd>S</kbd> splay, <kbd>F</kbd> fit, <kbd>Esc</kbd> clear.
     Lengths accept sums such as 3.2+1.45. Tap an area to edit, move, reopen or delete it; drag its label to shift the label.
   </p>
 </div>
@@ -366,7 +366,7 @@ const STORE = 'building-area-calc.job';
 // Everything undo should restore lives in `state`. The view and what is being typed live in `ui`.
 let state = fresh();
 function fresh() { return { name: '', areas: [], draft: null, cursor: { x: 0, y: 0 }, lastBearing: 0, splayFrom: null, nextId: 1, lastLevel: 'Ground' }; }
-const ui = { tapGuard: 400, buffer: '', pending: null, move: false, selected: null, hint: '', warn: false, view: { scale: 40, ox: 300, oy: 300 }, sized: false };
+const ui = { tapGuard: 400, buffer: '', pending: null, selected: null, hint: '', warn: false, view: { scale: 40, ox: 300, oy: 300 }, sized: false };
 let undoStack = [], redoStack = [];
 
 function mutate(fn) {
@@ -391,7 +391,10 @@ function typed() { return ui.buffer === '' ? null : Core.parseExpr(ui.buffer); }
 
 function pressDir(bearing) {
   const v = typed();
-  if (v === null) { ui.pending = bearing; say('Now type the length and press Enter.'); render(); return; }
+  if (v === null) {
+    if (!state.draft && !selectedArea()) return go(bearing, 0.5);        // no point set: the arrows walk the dot half a metre
+    ui.pending = bearing; say('Now type the length and press Enter.'); render(); return;
+  }
   go(bearing, v);
 }
 function enter() {
@@ -409,9 +412,9 @@ function go(bearing, len) {
     return say('Moved ' + Core.areaName(sel) + ' by ' + f2(len) + ' m.');
   }
   const p = Core.step(state.cursor, bearing, len);
-  if (ui.move || state.splayFrom) {
+  if (!state.draft || state.splayFrom) {            // no first point set yet (or mid-splay): the dot moves, nothing is drawn
     mutate(() => { state.cursor = p; state.lastBearing = bearing; });
-    return say(state.splayFrom ? 'Splay: enter the other run if there is one, then press Splay again.' : 'Cursor moved ' + f2(len) + ' m. Move is still on.');
+    return say(state.splayFrom ? 'Splay: enter the other run if there is one, then press Splay again.' : '');
   }
   ui.pending = bearing;
   let closed = false;
@@ -420,7 +423,6 @@ function go(bearing, len) {
 }
 // Adds a wall from the cursor to p. Returns true when it lands on the first point (shape complete).
 function wallTo(p) {
-  if (!state.draft) state.draft = { pts: [{ ...state.cursor }] };
   if (Core.same(p, state.cursor)) return false;
   state.draft.pts.push(p); state.cursor = { ...p };
   return state.draft.pts.length >= 4 && Core.same(p, state.draft.pts[0]);
@@ -436,7 +438,7 @@ function tapPoint(p) {                              // a corner, a suggested poi
   }
   ui.selected = null;
   mutate(() => { state.cursor = { x: p.x, y: p.y }; });
-  say('Cursor placed. The next wall starts here.');
+  say('');
 }
 function closeArea() {
   const d = state.draft;
@@ -444,11 +446,17 @@ function closeArea() {
   if (state.splayFrom) return say('Finish the splay first (press Splay again).', true);
   askType();
 }
-function toggleMove() {
-  if (state.draft && state.draft.pts.length > 1) return say('Close or undo the area in progress before moving the cursor.', true);
-  ui.move = !ui.move;
-  say(ui.move ? 'Move is on: lengths shift the cursor without drawing. Tap Move again to draw.' : '');
-  render();
+// The dot moves freely until a first point is set; walls are drawn only from then until the area closes.
+function setPoint() {
+  if (selectedArea()) { ui.selected = null; }
+  if (state.draft) {
+    if (state.draft.pts.length > 1) return say('This area is in progress. Close it, or Undo back to its first point.', true);
+    mutate(() => { state.draft = null; });
+    return say('First point lifted. The dot moves freely again.');
+  }
+  ui.pending = null;
+  mutate(() => { state.draft = { pts: [{ ...state.cursor }] }; });
+  say('First point set. Type a length and a direction to draw the first wall.');
 }
 function turn(side) {
   const v = typed();
@@ -459,8 +467,8 @@ function turn(side) {
   render();
 }
 function toggleSplay() {
+  if (!state.draft) return say('Set the first point before a splay.', true);
   if (!state.splayFrom) {
-    ui.move = false;
     mutate(() => { state.splayFrom = { ...state.cursor }; });
     return say('Splay: enter how far the wall runs each way (for example 2 right, then 1.5 up), then press Splay again.');
   }
@@ -516,7 +524,7 @@ function dlgOk() {
     }
   });
   ui.pending = null; dlgCtx = null; $('dlg').close();
-  say(c.edit ? '' : 'Area saved. Tap a corner or empty space to place the cursor for the next one.');
+  say(c.edit ? '' : 'Area saved. Move the dot to where the next area starts, then press Set point.');
 }
 function reopen(a) {
   if (state.draft) return say('Close or undo the area in progress first.', true);
@@ -647,8 +655,8 @@ function render() {
   if (!ui.sized && svg.clientWidth) { ui.sized = true; ui.view = state.areas.length || state.draft ? fitView(w, h, 70) : { scale: 40, ox: w / 2, oy: h / 2 }; }
   svg.innerHTML = buildSVG(ui.view, w, h, true);
   document.querySelectorAll('#dpad [data-dir]').forEach(b => b.classList.toggle('on', ui.pending !== null && Math.abs(+b.dataset.dir - ui.pending) < 0.01));
-  $('kMove').classList.toggle('on', ui.move);
-  document.querySelector('#kbbar [data-do=kMove]').classList.toggle('on', ui.move);
+  $('kMove').classList.toggle('on', !!state.draft);
+  document.querySelector('#kbbar [data-do=kMove]').classList.toggle('on', !!state.draft);
   document.querySelector('#kbbar [data-do=kSplay]').classList.toggle('on', !!state.splayFrom);
   $('kSplay').classList.toggle('on', !!state.splayFrom);
   const sel = selectedArea();
@@ -660,7 +668,8 @@ function render() {
 function paintReadout() {
   $('buf').textContent = ui.buffer; $('buf').style.visibility = ui.buffer ? 'visible' : 'hidden';
   let h = ui.hint;
-  if (!h) h = state.draft ? (state.draft.pts.length > 2 ? 'Tap the first point (red ring) to close the area.' : 'Keep adding walls.') : (state.areas.length ? '' : 'Type a length and tap a direction to draw the first wall.');
+  if (!h) h = state.draft ? (state.draft.pts.length > 2 ? 'Tap the first point (red ring) to close the area.' : state.draft.pts.length > 1 ? 'Keep adding walls.' : 'First point set. Type a length and a direction.')
+    : (ui.selected ? '' : 'Move the dot to where the area starts (length + arrow, arrows alone, or tap), then press Set point.');
   $('hint').textContent = h; $('hint').className = 'hint' + (ui.warn ? ' warn' : ''); $('hint').style.visibility = h ? 'visible' : 'hidden';
 }
 function summaryHTML() {
@@ -769,7 +778,7 @@ function fit() { ui.view = fitView(svgEl.clientWidth, svgEl.clientHeight, 70); r
 function zoomBtn(f) { zoomAt(svgEl.clientWidth / 2, svgEl.clientHeight / 2, f); render(); }
 $('keypad').parentElement.addEventListener('click', e => { const b = e.target.closest('[data-k]'); if (b) key(b.dataset.k); });
 $('dpad').addEventListener('click', e => { const b = e.target.closest('[data-dir]'); if (b) pressDir(+b.dataset.dir); });
-$('kEnter').onclick = enter; $('kMove').onclick = toggleMove; $('kUndo').onclick = undo; $('kRedo').onclick = redo;
+$('kEnter').onclick = enter; $('kMove').onclick = setPoint; $('kUndo').onclick = undo; $('kRedo').onclick = redo;
 $('kClose').onclick = closeArea; $('kFit').onclick = fit; $('kZin').onclick = () => zoomBtn(1.25); $('kZout').onclick = () => zoomBtn(0.8);
 $('kTurnL').onclick = () => turn(-1); $('kTurnR').onclick = () => turn(1); $('kSplay').onclick = toggleSplay;
 // Laptop layout: the keyboard does the work, so the on-screen pads can be hidden to give the sketch the room.
@@ -810,7 +819,8 @@ document.addEventListener('keydown', e => {
   if (k === 'Delete' && selectedArea()) return $('sDelete').onclick();
   if (k === '[') return zoomBtn(0.8);
   if (k === ']') return zoomBtn(1.25);
-  const map = { m: toggleMove, c: closeArea, l: () => turn(-1), r: () => turn(1), s: toggleSplay, f: fit };
+  if (k === ' ') { e.preventDefault(); return setPoint(); }
+  const map = { p: setPoint, c: closeArea, l: () => turn(-1), r: () => turn(1), s: toggleSplay, f: fit };
   if (map[k.toLowerCase()]) { e.preventDefault(); map[k.toLowerCase()](); }
 });
 

@@ -6,19 +6,24 @@ Companion to the Plan Area Calculator (`~/Dev/area-calc`), which does land areas
 
 ## Draw an area
 
-1. Type a wall length in metres, then tap a direction arrow. Or tap the direction first, type the length, press Enter.
+1. Move the dot to where the area starts. The dot moves freely and draws nothing until a first point is set:
+   type a distance and tap a direction, tap the arrows alone to walk it half a metre at a time, tap the sheet,
+   or tap a corner of a finished area.
+2. Press **Set point** (the centre of the arrows; Space on a keyboard). That is the first point of the area.
+3. Type a wall length in metres, then tap a direction arrow. Or tap the direction first, type the length, press Enter.
    Lengths are kept as typed and shown to two decimals. Sums work: `3.2+1.45`.
-2. Keep going around the building. Faint dashed circles mark the points that line up with where you started:
+4. Keep going around the building. Faint dashed circles mark the points that line up with where you started:
    tap one to run the wall straight to it.
-3. Tap the first point (red ring) to close the area. If the last wall lands on the first point, it closes by itself.
+5. Tap the first point (red ring) to close the area. If the last wall lands on the first point, it closes by itself.
    A grey dashed line shows how far the cursor is from the first point as you go.
-4. Pick the type and the level, and name it if you want. The area is labelled on the sketch and added to the summary.
+6. Pick the type and the level, and name it if you want. The area is labelled on the sketch and added to the summary.
+   The dot is free again: move it to the next area's start and press Set point.
 
 On a laptop the on-screen arrows and keypad start hidden so the sketch has the room (**Show keypads** in the header
 brings them back; on a touch screen they start shown). Everything works from the keyboard:
 
 Keyboard: number keys, arrow keys, Home / PgUp / End / PgDn for the diagonals, Enter, Backspace, Esc to clear,
-M move, C close, L / R turn, S splay, F fit, [ and ] zoom out and in, Ctrl/Cmd+Z undo, Shift+Ctrl/Cmd+Z redo.
+Space set point, C close, L / R turn, S splay, F fit, [ and ] zoom out and in, Ctrl/Cmd+Z undo, Shift+Ctrl/Cmd+Z redo.
 
 Zoom: the − and + buttons, the mouse wheel or trackpad, a two-finger pinch on a touch screen, or [ and ]. Drag empty
 space to pan. The sketch refits by itself when a wall runs off the sheet, so a large building (a warehouse) stays in view.
@@ -35,8 +40,7 @@ Corners that are not square show their inside angle in red.
 
 ## More than one area, voids, levels
 
-- **Next area:** tap a corner of a finished area to start from it, or tap empty space (the cursor lands on the
-  half-metre grid), or press Move and enter distances to shift the cursor without drawing.
+- **Next area:** move the dot to its start (see step 1) and press Set point.
 - **Void:** move the cursor to where the void sits inside the floor and draw it there. A shape drawn inside an existing
   area is offered as a Void on that area's level. It shows hatched, with a negative area, and comes off that level's
   living area (or whichever type you pick under "Void comes off").
