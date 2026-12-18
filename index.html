@@ -1,0 +1,818 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
+<title>Building Area Calculator</title>
+<style>
+/* Layout: direction pad left, sketch sheet centre, keypad right (as on a site tablet); summary below. */
+:root {
+  --bg: #eef1f0; --surface: #ffffff; --ink: #18282d; --muted: #5a6b70; --line: #cdd6d4;
+  --accent: #0a6a6a; --accent-soft: #dcefee; --warn: #a85a12; --bad: #b3312c;
+  --font-body: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-num: ui-monospace, Menlo, Consolas, monospace;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; }
+body { background: var(--bg); color: var(--ink); font: 15px/1.4 var(--font-body); }
+button { font: inherit; color: inherit; cursor: pointer; touch-action: manipulation; }
+header { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 8px 12px; background: var(--surface); border-bottom: 1px solid var(--line); }
+header h1 { font-size: 17px; margin: 0 6px 0 0; font-weight: 600; }
+header input[type=text] { font: inherit; padding: 6px 8px; border: 1px solid var(--line); border-radius: 6px; width: 200px; }
+header .quick { margin-left: auto; font-family: var(--font-num); font-size: 14px; color: var(--muted); }
+header .quick b { color: var(--accent); }
+.hbtn { padding: 6px 10px; border: 1px solid var(--line); background: var(--surface); border-radius: 6px; }
+.hbtn:hover { background: var(--accent-soft); }
+.work { display: grid; grid-template-columns: 216px minmax(0, 1fr) 232px; gap: 10px; padding: 10px; height: calc(100vh - 54px); min-height: 520px; }
+.panel { display: flex; flex-direction: column; gap: 8px; }
+.pad { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+.pad4 { grid-template-columns: repeat(4, 1fr); }
+.pad2 { grid-template-columns: repeat(2, 1fr); }
+.key { min-height: 54px; border: 1px solid var(--line); background: var(--surface); border-radius: 10px; font-size: 20px; font-weight: 500; display: flex; align-items: center; justify-content: center; user-select: none; -webkit-user-select: none; }
+.key.small { font-size: 14px; min-height: 46px; }
+.key:active { background: var(--accent-soft); }
+.key.on { background: var(--accent); color: #fff; border-color: var(--accent); }
+.key.enter { background: var(--accent); color: #fff; border-color: var(--accent); grid-column: span 3; }
+.key.wide { grid-column: span 2; }
+.cap { font-size: 12px; color: var(--muted); margin: 4px 0 -2px; text-transform: uppercase; letter-spacing: .04em; }
+.stage { position: relative; background: #fbfcfc; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; min-height: 320px; }
+#sheet { width: 100%; height: 100%; display: block; touch-action: none; cursor: crosshair; }
+.readout { position: absolute; left: 10px; top: 8px; right: 10px; pointer-events: none; display: flex; gap: 12px; align-items: baseline; }
+.readout .buf { font: 600 26px var(--font-num); min-width: 20px; color: var(--accent); background: rgba(255,255,255,.85); padding: 0 6px; border-radius: 6px; }
+.readout .hint { font-size: 13.5px; color: var(--ink); background: rgba(255,255,255,.85); padding: 2px 6px; border-radius: 6px; }
+.readout .hint.warn { color: var(--warn); font-weight: 600; }
+.selbar { position: absolute; left: 10px; bottom: 10px; display: none; gap: 6px; background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 6px; align-items: center; }
+.selbar.show { display: flex; }
+.selbar span { font-size: 13.5px; padding: 0 6px; }
+.summary { padding: 4px 12px 40px; max-width: 900px; }
+.summary h2 { font-size: 16px; margin: 14px 0 6px; }
+table { border-collapse: collapse; width: 100%; background: var(--surface); }
+th, td { border: 1px solid var(--line); padding: 5px 9px; text-align: left; }
+td.n, th.n { text-align: right; font-family: var(--font-num); white-space: nowrap; }
+tr.lvl td { background: var(--accent-soft); font-weight: 600; }
+tr.sub td { font-weight: 600; }
+tr.tot td { font-weight: 700; border-top: 2px solid var(--ink); }
+td.neg { color: var(--bad); }
+.empty { color: var(--muted); }
+dialog { border: 1px solid var(--line); border-radius: 12px; padding: 16px; width: min(560px, 94vw); color: var(--ink); }
+dialog::backdrop { background: rgba(0,0,0,.35); }
+dialog h3 { margin: 0 0 4px; font-size: 17px; }
+dialog .big { font: 600 20px var(--font-num); color: var(--accent); margin-bottom: 8px; }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0 10px; }
+.chip { padding: 9px 12px; border: 1px solid var(--line); background: var(--surface); border-radius: 18px; }
+.chip.on { background: var(--accent); color: #fff; border-color: var(--accent); }
+dialog label { display: block; font-size: 12px; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }
+dialog input[type=text], dialog select { font: inherit; padding: 8px; border: 1px solid var(--line); border-radius: 6px; width: 100%; margin: 4px 0 10px; }
+dialog .row { display: flex; justify-content: flex-end; gap: 8px; margin-top: 6px; }
+.primary { background: var(--accent); color: #fff; border: 1px solid var(--accent); padding: 9px 16px; border-radius: 8px; }
+.help { font-size: 13.5px; color: var(--muted); }
+.help kbd { font: 12px var(--font-num); border: 1px solid var(--line); border-radius: 4px; padding: 0 4px; background: var(--surface); color: var(--ink); }
+.printonly { display: none; }
+@media (max-width: 860px) {
+  .work { grid-template-columns: 1fr 1fr; height: auto; }
+  .stage { grid-column: 1 / -1; order: -1; height: 56vh; }
+}
+@media print {
+  header, .work, .help, dialog { display: none !important; }
+  body { background: #fff; }
+  .printonly { display: block; padding: 0 4mm; }
+  @page { margin: 12mm; }
+  .printonly svg { width: 100%; height: auto; max-height: 150mm; border: 1px solid #999; margin-bottom: 4mm; }
+  .summary { padding: 0 4mm; max-width: none; }
+  tr { break-inside: avoid; }
+}
+</style>
+</head>
+<body>
+<header>
+  <h1>Building Area Calculator</h1>
+  <input type="text" id="jobname" placeholder="Job reference" autocomplete="off">
+  <button class="hbtn" id="bNew">New</button>
+  <button class="hbtn" id="bOpen">Open</button>
+  <button class="hbtn" id="bSave">Save</button>
+  <button class="hbtn" id="bPrint">Print / PDF</button>
+  <button class="hbtn" id="bPng">Save picture</button>
+  <button class="hbtn" id="bCopy">Copy totals</button>
+  <input type="file" id="file" accept=".json,application/json" hidden>
+  <div class="quick" id="quick"></div>
+</header>
+
+<div class="work">
+  <div class="panel" id="left">
+    <div class="cap">Direction</div>
+    <div class="pad" id="dpad">
+      <button class="key" data-dir="315" title="North-west (Home)">↖</button>
+      <button class="key" data-dir="0" title="Up">↑</button>
+      <button class="key" data-dir="45" title="North-east (PgUp)">↗</button>
+      <button class="key" data-dir="270" title="Left">←</button>
+      <button class="key small" id="kMove" title="Move the cursor without drawing (M)">Move</button>
+      <button class="key" data-dir="90" title="Right">→</button>
+      <button class="key" data-dir="225" title="South-west (End)">↙</button>
+      <button class="key" data-dir="180" title="Down">↓</button>
+      <button class="key" data-dir="135" title="South-east (PgDn)">↘</button>
+    </div>
+    <div class="cap">Angled wall</div>
+    <div class="pad">
+      <button class="key small" id="kTurnL" title="Type the angle, then press: next wall turns left (L)">Turn L</button>
+      <button class="key small" id="kTurnR" title="Type the angle, then press: next wall turns right (R)">Turn R</button>
+      <button class="key small" id="kSplay" title="Enter the run along and across; draws one straight wall (S)">Splay</button>
+    </div>
+    <div class="cap">Sketch</div>
+    <div class="pad">
+      <button class="key small" id="kUndo" title="Undo (Ctrl/Cmd+Z)">Undo</button>
+      <button class="key small" id="kRedo" title="Redo (Shift+Ctrl/Cmd+Z)">Redo</button>
+      <button class="key small" id="kClose" title="Close the area back to its first point (C)">Close</button>
+      <button class="key small" id="kFit" title="Fit the sketch to the screen (F)">Fit</button>
+      <button class="key small" id="kZout" title="Zoom out">−</button>
+      <button class="key small" id="kZin" title="Zoom in">+</button>
+    </div>
+  </div>
+
+  <div class="stage" id="stage">
+    <svg id="sheet" xmlns="http://www.w3.org/2000/svg"></svg>
+    <div class="readout"><span class="buf" id="buf"></span><span class="hint" id="hint"></span></div>
+    <div class="selbar" id="selbar">
+      <span id="selname"></span>
+      <button class="hbtn" id="sEdit">Edit</button>
+      <button class="hbtn" id="sReopen">Reopen</button>
+      <button class="hbtn" id="sDelete">Delete</button>
+      <button class="hbtn" id="sDone">Done</button>
+    </div>
+  </div>
+
+  <div class="panel" id="right">
+    <div class="cap">Length (m)</div>
+    <div class="pad" id="keypad">
+      <button class="key" data-k="7">7</button><button class="key" data-k="8">8</button><button class="key" data-k="9">9</button>
+      <button class="key" data-k="4">4</button><button class="key" data-k="5">5</button><button class="key" data-k="6">6</button>
+      <button class="key" data-k="1">1</button><button class="key" data-k="2">2</button><button class="key" data-k="3">3</button>
+      <button class="key" data-k="0">0</button><button class="key" data-k=".">.</button><button class="key" data-k="back" title="Backspace">⌫</button>
+    </div>
+    <div class="pad pad4">
+      <button class="key small" data-k="+">+</button><button class="key small" data-k="-">−</button>
+      <button class="key small" data-k="*">×</button><button class="key small" data-k="/">÷</button>
+    </div>
+    <div class="pad">
+      <button class="key enter" id="kEnter">Enter</button>
+    </div>
+  </div>
+</div>
+
+<div class="printonly" id="printsheet"></div>
+<div class="summary">
+  <h2 id="sumtitle">Area summary</h2>
+  <div id="sumtable"></div>
+  <p class="help">
+    Type a length, then tap a direction (or the other way round, then Enter). Tap a faint circle to run the wall to that point; tap the first point to close the area.
+    Keyboard: number keys, arrow keys, <kbd>Home</kbd> <kbd>PgUp</kbd> <kbd>End</kbd> <kbd>PgDn</kbd> for diagonals, <kbd>Enter</kbd>, <kbd>M</kbd> move, <kbd>C</kbd> close, <kbd>L</kbd>/<kbd>R</kbd> turn, <kbd>S</kbd> splay, <kbd>F</kbd> fit, <kbd>Esc</kbd> clear.
+    Lengths accept sums such as 3.2+1.45. Tap an area to edit, move, reopen or delete it; drag its label to shift the label.
+  </p>
+</div>
+
+<dialog id="dlg">
+  <h3 id="dlgTitle">Area type</h3>
+  <div class="big" id="dlgArea"></div>
+  <label>Type</label>
+  <div class="chips" id="dlgTypes"></div>
+  <label>Level</label>
+  <div class="chips" id="dlgLevels"></div>
+  <div id="dlgDeductWrap"><label for="dlgDeduct">Void comes off</label><select id="dlgDeduct"></select></div>
+  <label for="dlgName">Name (optional)</label>
+  <input type="text" id="dlgName" autocomplete="off" placeholder="e.g. Granny flat, Stair void">
+  <div class="row"><button class="hbtn" id="dlgCancel">Cancel</button><button class="primary" id="dlgOk">OK</button></div>
+</dialog>
+
+<script id="core">
+// Maths only: no page access. test.mjs loads this block on its own. Units are metres; bearings are
+// degrees clockwise from up the sheet (0 = up, 90 = right).
+const Core = (() => {
+  const EPS = 0.005;                       // 5 mm: two points this close are the same point
+  const r6 = n => Math.round(n * 1e6) / 1e6;
+  const r2 = n => Math.round(n * 100 + Math.sign(n) * 1e-6) / 100;   // the nudge makes 3.335 (held as 3.33499..) round up
+
+  const TYPES = [
+    { key: 'living',      label: 'Living' },
+    { key: 'garage',      label: 'Garage' },
+    { key: 'carport',     label: 'Carport' },
+    { key: 'alfresco',    label: 'Alfresco' },
+    { key: 'verandah',    label: 'Verandah' },
+    { key: 'porch',       label: 'Porch' },
+    { key: 'balcony',     label: 'Balcony' },
+    { key: 'deck',        label: 'Deck' },
+    { key: 'outbuilding', label: 'Outbuilding' },
+    { key: 'other',       label: 'Other' },
+    { key: 'void',        label: 'Void' },
+  ];
+  const LEVELS = ['Basement', 'Ground', 'First', 'Second', 'Third'];
+  const typeLabel = k => (TYPES.find(t => t.key === k) || { label: k }).label;
+
+  // "3.2+1.45", "12/2", "2*3.6": + - * / with the usual precedence. NaN when it does not parse.
+  function parseExpr(str) {
+    const s = String(str).replace(/\s+/g, '');
+    if (!s) return NaN;
+    const tok = s.match(/(\d+\.?\d*|\.\d+|[+\-*/])/g);
+    if (!tok || tok.join('') !== s) return NaN;
+    let i = 0;
+    const num = () => { const t = tok[i++]; return /^[\d.]/.test(t || '') ? parseFloat(t) : NaN; };
+    const term = () => { let v = num(); while (tok[i] === '*' || tok[i] === '/') { const op = tok[i++]; const n = num(); v = op === '*' ? v * n : v / n; } return v; };
+    let v = term();
+    while (tok[i] === '+' || tok[i] === '-') { const op = tok[i++]; const n = term(); v = op === '+' ? v + n : v - n; }
+    return i === tok.length && isFinite(v) ? v : NaN;
+  }
+
+  const norm360 = b => ((b % 360) + 360) % 360;
+  function step(p, bearing, len) {
+    const r = bearing * Math.PI / 180;
+    return { x: r6(p.x + len * Math.sin(r)), y: r6(p.y + len * Math.cos(r)) };
+  }
+  const dist = (a, b) => Math.hypot(b.x - a.x, b.y - a.y);
+  const same = (a, b) => dist(a, b) < EPS;
+  const bearingOf = (a, b) => norm360(Math.atan2(b.x - a.x, b.y - a.y) * 180 / Math.PI);
+  // Walls as [bearing, length] pairs from a start point -> corner points (start included).
+  function trace(walls, start = { x: 0, y: 0 }) {
+    const pts = [start]; let p = start;
+    for (const [b, l] of walls) { p = step(p, b, l); pts.push(p); }
+    return pts;
+  }
+  // Drop a last point that sits on the first, so a ring has each corner once.
+  function ring(pts) {
+    const out = pts.slice();
+    while (out.length > 1 && same(out[0], out[out.length - 1])) out.pop();
+    return out;
+  }
+
+  function signedArea(pts) {              // positive = anticlockwise
+    let s = 0;
+    for (let i = 0; i < pts.length; i++) { const a = pts[i], b = pts[(i + 1) % pts.length]; s += a.x * b.y - b.x * a.y; }
+    return s / 2;
+  }
+  const area = pts => Math.abs(signedArea(pts));
+  function perimeter(pts) { let s = 0; for (let i = 0; i < pts.length; i++) s += dist(pts[i], pts[(i + 1) % pts.length]); return s; }
+
+  function pointIn(p, pts) {
+    let inside = false;
+    for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
+      const a = pts[i], b = pts[j];
+      if ((a.y > p.y) !== (b.y > p.y) && p.x < (b.x - a.x) * (p.y - a.y) / (b.y - a.y) + a.x) inside = !inside;
+    }
+    return inside;
+  }
+  function centroid(pts) {
+    const A = signedArea(pts);
+    if (Math.abs(A) < 1e-9) return { x: pts.reduce((s, p) => s + p.x, 0) / pts.length, y: pts.reduce((s, p) => s + p.y, 0) / pts.length };
+    let cx = 0, cy = 0;
+    for (let i = 0; i < pts.length; i++) { const a = pts[i], b = pts[(i + 1) % pts.length]; const k = a.x * b.y - b.x * a.y; cx += (a.x + b.x) * k; cy += (a.y + b.y) * k; }
+    return { x: cx / (6 * A), y: cy / (6 * A) };
+  }
+  function segDist(p, a, b) {
+    const dx = b.x - a.x, dy = b.y - a.y, l2 = dx * dx + dy * dy;
+    const t = l2 ? Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / l2)) : 0;
+    return Math.hypot(p.x - (a.x + t * dx), p.y - (a.y + t * dy));
+  }
+  function edgeDist(p, pts) { let m = Infinity; for (let i = 0; i < pts.length; i++) m = Math.min(m, segDist(p, pts[i], pts[(i + 1) % pts.length])); return m; }
+  // A point inside the shape for its label. A plain shape uses its centroid. When the centroid falls
+  // outside (L or U shapes) or the shape has voids drawn inside it (`holes`), it is the sampled point
+  // farthest from every wall and every void, so the label sits in the roomiest clear part.
+  function labelPoint(pts, holes = []) {
+    const c = centroid(pts);
+    if (!holes.length && pointIn(c, pts)) return c;
+    const xs = pts.map(p => p.x), ys = pts.map(p => p.y);
+    const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys), N = 28;
+    let best = null, bs = -1;
+    for (let i = 0; i < N; i++) for (let j = 0; j < N; j++) {
+      const p = { x: x0 + (i + 0.5) * (x1 - x0) / N, y: y0 + (j + 0.5) * (y1 - y0) / N };
+      if (!pointIn(p, pts) || holes.some(h => pointIn(p, h))) continue;
+      const sc = Math.min(edgeDist(p, pts), ...holes.map(h => edgeDist(p, h)));
+      if (sc > bs + 1e-9) { bs = sc; best = p; }
+    }
+    return best || c;
+  }
+  // Inside angle at corner i, in degrees.
+  function interiorAngle(pts, i) {
+    const n = pts.length, a = pts[(i + n - 1) % n], b = pts[i], c = pts[(i + 1) % n];
+    const ux = c.x - b.x, uy = c.y - b.y, vx = a.x - b.x, vy = a.y - b.y;
+    const t = norm360(Math.atan2(ux * vy - uy * vx, ux * vx + uy * vy) * 180 / Math.PI);
+    return signedArea(pts) >= 0 ? t : norm360(360 - t);
+  }
+  function segCross(a, b, c, d) {
+    const o = (p, q, r) => (q.x - p.x) * (r.y - p.y) - (q.y - p.y) * (r.x - p.x);
+    const o1 = o(a, b, c), o2 = o(a, b, d), o3 = o(c, d, a), o4 = o(c, d, b);
+    return ((o1 > 1e-9 && o2 < -1e-9) || (o1 < -1e-9 && o2 > 1e-9)) && ((o3 > 1e-9 && o4 < -1e-9) || (o3 < -1e-9 && o4 > 1e-9));
+  }
+  // True when two walls of the shape cross each other: the area of such a shape is not reliable.
+  function selfIntersects(pts) {
+    const n = pts.length;
+    for (let i = 0; i < n; i++) for (let j = i + 2; j < n; j++) {
+      if (i === 0 && j === n - 1) continue;
+      if (segCross(pts[i], pts[(i + 1) % n], pts[j], pts[(j + 1) % n])) return true;
+    }
+    return false;
+  }
+
+  const areaName = a => (a.name && a.name.trim()) || typeLabel(a.type);
+  // Totals. Each area is rounded to 2 decimals first and the totals add the rounded figures, so the
+  // printed table always adds up. A void is negative and comes off its "deduct" type on its own level.
+  function summarise(areas) {
+    const rows = areas.map(a => {
+      const isVoid = a.type === 'void';
+      const m2 = r2(area(a.pts)) * (isVoid ? -1 : 1);
+      return { id: a.id, name: areaName(a), level: a.level, type: a.type, counts: isVoid ? (a.deduct || 'living') : a.type, area: m2, perimeter: r2(perimeter(a.pts)) };
+    });
+    const order = l => { const i = LEVELS.indexOf(l); return i < 0 ? LEVELS.length : i; };
+    const levelNames = [...new Set(rows.map(r => r.level))].sort((a, b) => order(a) - order(b));
+    const add = (o, k, v) => { o[k] = r2((o[k] || 0) + v); };
+    const byType = {};
+    const levels = levelNames.map(level => {
+      const lr = rows.filter(r => r.level === level), bt = {};
+      lr.forEach(r => { add(bt, r.counts, r.area); add(byType, r.counts, r.area); });
+      return { level, rows: lr, byType: bt, total: r2(lr.reduce((s, r) => s + r.area, 0)) };
+    });
+    const total = r2(rows.reduce((s, r) => s + r.area, 0));
+    const living = byType.living || 0;
+    return { rows, levels, byType, living, other: r2(total - living), total };
+  }
+
+  return { EPS, TYPES, LEVELS, typeLabel, r2, r6, parseExpr, norm360, step, dist, same, bearingOf, trace, ring,
+    signedArea, area, perimeter, pointIn, centroid, labelPoint, interiorAngle, selfIntersects, areaName, summarise };
+})();
+</script>
+
+<script>
+(() => {
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const f2 = n => n.toFixed(2);
+const m2 = n => (n < 0 ? '−' : '') + f2(Math.abs(n)) + ' m²';
+const STORE = 'building-area-calc.job';
+
+// ---- state -------------------------------------------------------------------------------------
+// Everything undo should restore lives in `state`. The view and what is being typed live in `ui`.
+let state = fresh();
+function fresh() { return { name: '', areas: [], draft: null, cursor: { x: 0, y: 0 }, lastBearing: 0, splayFrom: null, nextId: 1, lastLevel: 'Ground' }; }
+const ui = { buffer: '', pending: null, move: false, selected: null, hint: '', warn: false, view: { scale: 40, ox: 300, oy: 300 }, sized: false };
+let undoStack = [], redoStack = [];
+
+function mutate(fn) {
+  undoStack.push(JSON.stringify(state)); if (undoStack.length > 300) undoStack.shift();
+  redoStack = [];
+  fn();
+  persist(); render();
+}
+function undo() { if (!undoStack.length) return say('Nothing to undo.'); redoStack.push(JSON.stringify(state)); state = JSON.parse(undoStack.pop()); ui.selected = null; persist(); say(''); render(); }
+function redo() { if (!redoStack.length) return say('Nothing to redo.'); undoStack.push(JSON.stringify(state)); state = JSON.parse(redoStack.pop()); ui.selected = null; persist(); say(''); render(); }
+function persist() { try { localStorage.setItem(STORE, JSON.stringify(state)); } catch (e) {} }
+function say(text, warn) { ui.hint = text; ui.warn = !!warn; paintReadout(); }
+
+// ---- drawing actions ---------------------------------------------------------------------------
+function typed() { return ui.buffer === '' ? null : Core.parseExpr(ui.buffer); }
+
+function pressDir(bearing) {
+  const v = typed();
+  if (v === null) { ui.pending = bearing; say('Now type the length and press Enter.'); render(); return; }
+  go(bearing, v);
+}
+function enter() {
+  const v = typed();
+  if (v === null) return say('Type a length first.');
+  if (ui.pending === null) return say('Tap a direction for this length.');
+  go(ui.pending, v);
+}
+function go(bearing, len) {
+  if (!(len > 0)) { say('That length does not read as a number above zero.', true); return; }
+  ui.buffer = '';
+  const sel = selectedArea();
+  if (sel && !state.draft) {                       // an area is selected: the arrows move it
+    mutate(() => { const d = Core.step({ x: 0, y: 0 }, bearing, len); sel.pts = sel.pts.map(p => ({ x: Core.r6(p.x + d.x), y: Core.r6(p.y + d.y) })); });
+    return say('Moved ' + Core.areaName(sel) + ' by ' + f2(len) + ' m.');
+  }
+  const p = Core.step(state.cursor, bearing, len);
+  if (ui.move || state.splayFrom) {
+    mutate(() => { state.cursor = p; state.lastBearing = bearing; });
+    return say(state.splayFrom ? 'Splay: enter the other run if there is one, then press Splay again.' : 'Cursor moved ' + f2(len) + ' m. Move is still on.');
+  }
+  ui.pending = bearing;
+  let closed = false;
+  mutate(() => { state.lastBearing = bearing; closed = wallTo(p); });
+  if (closed) askType(); else say('');
+}
+// Adds a wall from the cursor to p. Returns true when it lands on the first point (shape complete).
+function wallTo(p) {
+  if (!state.draft) state.draft = { pts: [{ ...state.cursor }] };
+  if (Core.same(p, state.cursor)) return false;
+  state.draft.pts.push(p); state.cursor = { ...p };
+  return state.draft.pts.length >= 4 && Core.same(p, state.draft.pts[0]);
+}
+function tapPoint(p) {                              // a corner, a suggested point, or the first point
+  if (state.splayFrom) return say('Finish the splay first (press Splay again).', true);
+  if (state.draft) {
+    const first = state.draft.pts[0];
+    if (Core.same(p, first)) return closeArea();
+    if (Core.same(p, state.cursor)) return;
+    mutate(() => { state.lastBearing = Core.bearingOf(state.cursor, p); wallTo(p); });
+    return say('');
+  }
+  ui.selected = null;
+  mutate(() => { state.cursor = { x: p.x, y: p.y }; });
+  say('Cursor placed. The next wall starts here.');
+}
+function closeArea() {
+  const d = state.draft;
+  if (!d || Core.ring(d.pts).length < 3) return say('An area needs at least three walls before it can close.', true);
+  if (state.splayFrom) return say('Finish the splay first (press Splay again).', true);
+  askType();
+}
+function toggleMove() {
+  if (state.draft && state.draft.pts.length > 1) return say('Close or undo the area in progress before moving the cursor.', true);
+  ui.move = !ui.move;
+  say(ui.move ? 'Move is on: lengths shift the cursor without drawing. Tap Move again to draw.' : '');
+  render();
+}
+function turn(side) {
+  const v = typed();
+  if (v === null || !(v > 0 && v < 360)) return say('Type the turn angle in degrees first, then press Turn ' + (side < 0 ? 'L' : 'R') + '.', true);
+  ui.buffer = '';
+  ui.pending = Core.norm360(state.lastBearing + side * v);
+  say('Turned ' + (side < 0 ? 'left ' : 'right ') + f2(v).replace(/\.?0+$/, '') + '°. Now type the wall length and press Enter.');
+  render();
+}
+function toggleSplay() {
+  if (!state.splayFrom) {
+    ui.move = false;
+    mutate(() => { state.splayFrom = { ...state.cursor }; });
+    return say('Splay: enter how far the wall runs each way (for example 2 right, then 1.5 up), then press Splay again.');
+  }
+  let closed = false;
+  mutate(() => {
+    const to = { ...state.cursor };
+    state.cursor = { ...state.splayFrom }; state.splayFrom = null;
+    if (!Core.same(to, state.cursor)) { state.lastBearing = Core.bearingOf(state.cursor, to); closed = wallTo(to); }
+  });
+  if (closed) askType(); else say('');
+}
+
+// ---- areas -------------------------------------------------------------------------------------
+const selectedArea = () => state.areas.find(a => a.id === ui.selected) || null;
+let dlgCtx = null;
+function askType(edit) {
+  const pts = edit ? edit.pts : Core.ring(state.draft.pts);
+  // A shape drawn inside an existing area is most likely a void on that area's level.
+  const host = edit ? null : state.areas.find(a => a.type !== 'void' && Core.pointIn(Core.labelPoint(pts), a.pts));
+  dlgCtx = { edit: edit || null, pts,
+    type: edit ? edit.type : (host ? 'void' : 'living'),
+    level: edit ? edit.level : (host ? host.level : state.lastLevel),
+    deduct: edit ? (edit.deduct || 'living') : (host ? host.type : 'living') };
+  $('dlgTitle').textContent = edit ? 'Edit area' : 'Area type';
+  const d = state.draft && !edit ? state.draft.pts : null;
+  const gap = d ? Core.dist(d[d.length - 1], d[0]) : 0;
+  let note = f2(Core.area(pts)) + ' m²';
+  if (gap >= Core.EPS) note += gap < 0.3 ? '  ·  missed the first point by ' + f2(gap) + ' m: check the lengths' : '  ·  closing wall ' + f2(gap) + ' m';
+  if (Core.selfIntersects(pts)) note += '  ·  walls cross: check the sketch';
+  $('dlgArea').textContent = note;
+  $('dlgName').value = edit ? (edit.name || '') : '';
+  paintDlg();
+  $('dlg').showModal();
+}
+function paintDlg() {
+  $('dlgTypes').innerHTML = Core.TYPES.map(t => `<button class="chip${t.key === dlgCtx.type ? ' on' : ''}" data-type="${t.key}">${t.label}</button>`).join('');
+  $('dlgLevels').innerHTML = Core.LEVELS.map(l => `<button class="chip${l === dlgCtx.level ? ' on' : ''}" data-level="${l}">${l}</button>`).join('');
+  $('dlgDeductWrap').style.display = dlgCtx.type === 'void' ? '' : 'none';
+  $('dlgDeduct').innerHTML = Core.TYPES.filter(t => t.key !== 'void').map(t => `<option value="${t.key}"${t.key === dlgCtx.deduct ? ' selected' : ''}>${t.label}</option>`).join('');
+}
+function dlgOk() {
+  const c = dlgCtx, name = $('dlgName').value.trim();
+  mutate(() => {
+    if (c.edit) {
+      const a = state.areas.find(x => x.id === c.edit.id);
+      Object.assign(a, { type: c.type, level: c.level, name, deduct: c.type === 'void' ? $('dlgDeduct').value : undefined });
+    } else {
+      state.areas.push({ id: state.nextId++, type: c.type, level: c.level, name, deduct: c.type === 'void' ? $('dlgDeduct').value : undefined, pts: c.pts, label: { dx: 0, dy: 0 } });
+      state.cursor = { ...c.pts[0] }; state.draft = null; state.lastLevel = c.level;
+    }
+  });
+  ui.pending = null; dlgCtx = null; $('dlg').close();
+  say(c.edit ? '' : 'Area saved. Tap a corner or empty space to place the cursor for the next one.');
+}
+function reopen(a) {
+  if (state.draft) return say('Close or undo the area in progress first.', true);
+  ui.selected = null;
+  mutate(() => { state.areas = state.areas.filter(x => x.id !== a.id); state.draft = { pts: a.pts.map(p => ({ ...p })) }; state.cursor = { ...a.pts[a.pts.length - 1] }; });
+  say('Area reopened. Undo steps back through its walls; Close finishes it again.');
+}
+
+// ---- sketch (SVG) ------------------------------------------------------------------------------
+const SVG_CSS = `
+text{font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;fill:#18282d}
+.grid{stroke:#e3e8ee;stroke-width:1}.grid5{stroke:#c9d2dc;stroke-width:1}
+.area{stroke:#18282d;stroke-width:2;stroke-linejoin:round}
+.t-living{fill:#d9ecd9}.t-garage{fill:#dfe3ea}.t-carport{fill:#e9ecf1}.t-alfresco{fill:#fde9c9}.t-verandah{fill:#fdf0d5}
+.t-porch{fill:#f9e3d0}.t-balcony{fill:#dcebf7}.t-deck{fill:#eadcc8}.t-outbuilding{fill:#e7dff0}.t-other{fill:#eeeeee}
+.t-void{fill:url(#hatch);stroke:#b3312c;stroke-dasharray:7 5}
+.sel{stroke:#0a6a6a;stroke-width:4}
+.dim{font-size:12.5px;text-anchor:middle;paint-order:stroke;stroke:#fff;stroke-width:3.5px;stroke-linejoin:round}
+.ang{font-size:12.5px;font-weight:600;fill:#b3312c;text-anchor:middle;paint-order:stroke;stroke:#fff;stroke-width:3px}
+.lab1{font-size:13.5px;font-weight:600;text-anchor:middle;paint-order:stroke;stroke:#fff;stroke-width:4px;stroke-linejoin:round}
+.lab2{font-size:15px;font-weight:700;text-anchor:middle;paint-order:stroke;stroke:#fff;stroke-width:4px;stroke-linejoin:round}
+.neg{fill:#b3312c}
+.draft{fill:none;stroke:#0a6a6a;stroke-width:2.5;stroke-linejoin:round}
+.closing{stroke:#7b8a8e;stroke-width:1.5;stroke-dasharray:6 5}
+.guide{stroke:#a85a12;stroke-width:1.5;stroke-dasharray:3 4}
+.vx{fill:#0a6a6a}.first{fill:#fff;stroke:#b3312c;stroke-width:3}
+.sugg{fill:rgba(10,106,106,.12);stroke:#0a6a6a;stroke-width:1.5;stroke-dasharray:3 3}
+.hit{fill:transparent}
+.cur{stroke:#b3312c;stroke-width:1.8;fill:none}`;
+
+function bounds() {
+  const pts = state.areas.flatMap(a => a.pts).concat(state.draft ? state.draft.pts : [], [state.cursor]);
+  const xs = pts.map(p => p.x), ys = pts.map(p => p.y);
+  return { x0: Math.min(...xs), x1: Math.max(...xs), y0: Math.min(...ys), y1: Math.max(...ys) };
+}
+function fitView(w, h, pad) {
+  const b = bounds(), bw = Math.max(b.x1 - b.x0, 2), bh = Math.max(b.y1 - b.y0, 2);
+  const scale = Math.max(4, Math.min(400, Math.min((w - 2 * pad) / bw, (h - 2 * pad) / bh)));
+  return { scale, ox: w / 2 - (b.x0 + b.x1) / 2 * scale, oy: h / 2 + (b.y0 + b.y1) / 2 * scale };
+}
+function suggestions() {
+  const d = state.draft; if (!d || d.pts.length < 2 || state.splayFrom) return [];
+  const s = d.pts[0], c = state.cursor;
+  return [{ x: s.x, y: c.y }, { x: c.x, y: s.y }].filter(p => !Core.same(p, c) && !Core.same(p, s));
+}
+// Builds the sketch for a view {scale, ox, oy}. `live` adds the cursor, tap targets and the area in progress.
+function buildSVG(v, w, h, live) {
+  const X = x => v.ox + x * v.scale, Y = y => v.oy - y * v.scale, n1 = n => n.toFixed(1);
+  let s = `<style>${SVG_CSS}</style><defs><pattern id="hatch" width="9" height="9" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="9" height="9" fill="#fff"/><line x1="0" y1="0" x2="0" y2="9" stroke="#e7a9a5" stroke-width="3"/></pattern></defs>`;
+  s += `<rect class="hit" data-k="bg" x="0" y="0" width="${w}" height="${h}"/>`;
+  const stepM = v.scale >= 14 ? 1 : 5;
+  const gx0 = Math.floor((0 - v.ox) / v.scale / stepM) * stepM, gx1 = (w - v.ox) / v.scale;
+  const gy0 = Math.floor((v.oy - h) / v.scale / stepM) * stepM, gy1 = v.oy / v.scale;
+  if ((gx1 - gx0) / stepM < 300 && (gy1 - gy0) / stepM < 300) {
+    let g = '';
+    for (let x = gx0; x <= gx1; x += stepM) g += `<line class="${x % 5 === 0 ? 'grid5' : 'grid'}" x1="${n1(X(x))}" y1="0" x2="${n1(X(x))}" y2="${h}"/>`;
+    for (let y = gy0; y <= gy1; y += stepM) g += `<line class="${y % 5 === 0 ? 'grid5' : 'grid'}" x1="0" y1="${n1(Y(y))}" x2="${w}" y2="${n1(Y(y))}"/>`;
+    s += `<g pointer-events="none">${g}</g>`;
+  }
+  const P = pts => pts.map(p => n1(X(p.x)) + ',' + n1(Y(p.y))).join(' ');
+  // Wall lengths sit just outside the shape so they stay clear of the area label.
+  const dims = (pts, closedShape) => {
+    let o = ''; const sign = Core.signedArea(pts) >= 0 ? 1 : -1, n = pts.length;
+    for (let i = 0; i < (closedShape ? n : n - 1); i++) {
+      const a = pts[i], b = pts[(i + 1) % n], len = Core.dist(a, b); if (len < Core.EPS) continue;
+      const nx = sign * (b.y - a.y) / len, ny = -sign * (b.x - a.x) / len;
+      o += `<text class="dim" x="${n1(X((a.x + b.x) / 2) + nx * 15)}" y="${n1(Y((a.y + b.y) / 2) - ny * 15 + 4)}">${f2(len)}</text>`;
+    }
+    return o;
+  };
+  const angles = pts => {
+    let o = ''; const c = Core.labelPoint(pts);
+    pts.forEach((p, i) => {
+      const t = Core.interiorAngle(pts, i);
+      if (Math.abs(t - 90) < 0.5 || Math.abs(t - 270) < 0.5 || Math.abs(t - 180) < 0.5) return;
+      const dx = X(c.x) - X(p.x), dy = Y(c.y) - Y(p.y), l = Math.hypot(dx, dy) || 1;
+      o += `<text class="ang" x="${n1(X(p.x) + dx / l * 22)}" y="${n1(Y(p.y) + dy / l * 22 + 4)}">${(Math.round(t * 10) / 10)}°</text>`;
+    });
+    return o;
+  };
+  const sorted = state.areas.slice().sort((a, b) => (a.type === 'void') - (b.type === 'void'));   // voids on top
+  for (const a of sorted) s += `<polygon class="area t-${a.type}${live && a.id === ui.selected ? ' sel' : ''}" data-k="area" data-id="${a.id}" points="${P(a.pts)}"/>`;
+  let top = '';
+  for (const a of sorted) {
+    top += dims(a.pts, true) + angles(a.pts);
+    const holes = state.areas.filter(o => o !== a && Core.pointIn(Core.centroid(o.pts), a.pts) && Core.area(o.pts) < Core.area(a.pts)).map(o => o.pts);
+    const lp = Core.labelPoint(a.pts, holes), lx = X(lp.x + (a.label ? a.label.dx : 0)), ly = Y(lp.y + (a.label ? a.label.dy : 0));
+    const A = Core.r2(Core.area(a.pts)) * (a.type === 'void' ? -1 : 1);
+    top += `<g data-k="label" data-id="${a.id}" style="cursor:grab"><rect class="hit" x="${n1(lx - 70)}" y="${n1(ly - 24)}" width="140" height="48"/>` +
+      `<text class="lab1" x="${n1(lx)}" y="${n1(ly - 5)}">${esc(a.level + ' · ' + Core.areaName(a))}</text>` +
+      `<text class="lab2${A < 0 ? ' neg' : ''}" x="${n1(lx)}" y="${n1(ly + 14)}">${m2(A)}</text></g>`;
+  }
+  s += top;
+  if (!live) return s;
+  const d = state.draft, c = state.cursor;
+  if (d) {
+    const first = d.pts[0];
+    if (d.pts.length > 1) {
+      s += `<polyline class="draft" pointer-events="none" points="${P(d.pts)}"/><g pointer-events="none">${dims(d.pts, false)}</g>`;
+      const gap = Core.dist(c, first);
+      if (gap >= Core.EPS && d.pts.length > 2 && !state.splayFrom) s += `<line class="closing" pointer-events="none" x1="${n1(X(c.x))}" y1="${n1(Y(c.y))}" x2="${n1(X(first.x))}" y2="${n1(Y(first.y))}"/>` +
+        `<text class="dim" pointer-events="none" fill="#7b8a8e" x="${n1((X(c.x) + X(first.x)) / 2)}" y="${n1((Y(c.y) + Y(first.y)) / 2 - 6)}">${f2(gap)} to close</text>`;
+    }
+    for (const p of suggestions()) s += `<circle class="sugg" data-k="pt" data-x="${p.x}" data-y="${p.y}" cx="${n1(X(p.x))}" cy="${n1(Y(p.y))}" r="15"/>`;
+    d.pts.slice(1, -1).forEach(p => { s += `<circle class="vx" pointer-events="none" cx="${n1(X(p.x))}" cy="${n1(Y(p.y))}" r="4"/>`; });
+    s += `<circle class="first" pointer-events="none" cx="${n1(X(first.x))}" cy="${n1(Y(first.y))}" r="7"/>` +
+      `<circle class="hit" data-k="pt" data-x="${first.x}" data-y="${first.y}" cx="${n1(X(first.x))}" cy="${n1(Y(first.y))}" r="20"/>`;
+  }
+  // Corners of finished areas: tap to put the cursor there, or to run the wall in progress to it.
+  for (const a of state.areas) for (const p of a.pts) s += `<circle class="hit" data-k="pt" data-x="${p.x}" data-y="${p.y}" cx="${n1(X(p.x))}" cy="${n1(Y(p.y))}" r="13"/>`;
+  if (state.splayFrom) {
+    const f = state.splayFrom;
+    s += `<line class="guide" pointer-events="none" x1="${n1(X(f.x))}" y1="${n1(Y(f.y))}" x2="${n1(X(c.x))}" y2="${n1(Y(c.y))}"/>`;
+    if (!Core.same(f, c)) s += `<text class="dim" pointer-events="none" x="${n1((X(f.x) + X(c.x)) / 2)}" y="${n1((Y(f.y) + Y(c.y)) / 2 - 8)}">${f2(Core.dist(f, c))}</text>`;
+  }
+  const cx = X(c.x), cy = Y(c.y);
+  s += `<g pointer-events="none"><circle class="cur" cx="${n1(cx)}" cy="${n1(cy)}" r="9"/><path class="cur" d="M${n1(cx - 15)} ${n1(cy)}H${n1(cx + 15)}M${n1(cx)} ${n1(cy - 15)}V${n1(cy + 15)}"/>`;
+  if (ui.pending !== null && !ui.selected) {                 // small arrow: which way the next wall will run
+    const r = ui.pending * Math.PI / 180, ex = cx + Math.sin(r) * 34, ey = cy - Math.cos(r) * 34;
+    s += `<line class="cur" x1="${n1(cx)}" y1="${n1(cy)}" x2="${n1(ex)}" y2="${n1(ey)}"/><circle cx="${n1(ex)}" cy="${n1(ey)}" r="3.5" fill="#b3312c"/>`;
+  }
+  return s + '</g>';
+}
+
+function render() {
+  const svg = $('sheet'), w = svg.clientWidth || 800, h = svg.clientHeight || 500;
+  if (!ui.sized && svg.clientWidth) { ui.sized = true; ui.view = state.areas.length || state.draft ? fitView(w, h, 70) : { scale: 40, ox: w / 2, oy: h / 2 }; }
+  svg.innerHTML = buildSVG(ui.view, w, h, true);
+  document.querySelectorAll('#dpad [data-dir]').forEach(b => b.classList.toggle('on', ui.pending !== null && Math.abs(+b.dataset.dir - ui.pending) < 0.01));
+  $('kMove').classList.toggle('on', ui.move);
+  $('kSplay').classList.toggle('on', !!state.splayFrom);
+  const sel = selectedArea();
+  $('selbar').classList.toggle('show', !!sel);
+  if (sel) $('selname').textContent = sel.level + ' · ' + Core.areaName(sel) + ' (type a distance + arrow to move it)';
+  if ($('jobname').value !== state.name) $('jobname').value = state.name;
+  paintReadout(); paintSummary();
+}
+function paintReadout() {
+  $('buf').textContent = ui.buffer; $('buf').style.visibility = ui.buffer ? 'visible' : 'hidden';
+  let h = ui.hint;
+  if (!h) h = state.draft ? (state.draft.pts.length > 2 ? 'Tap the first point (red ring) to close the area.' : 'Keep adding walls.') : (state.areas.length ? '' : 'Type a length and tap a direction to draw the first wall.');
+  $('hint').textContent = h; $('hint').className = 'hint' + (ui.warn ? ' warn' : ''); $('hint').style.visibility = h ? 'visible' : 'hidden';
+}
+function summaryHTML() {
+  const S = Core.summarise(state.areas);
+  if (!S.rows.length) return '<p class="empty">No areas yet. Close a shape and it will be listed here.</p>';
+  const cell = n => `<td class="n${n < 0 ? ' neg' : ''}">${m2(n)}</td>`;
+  let t = '<table><thead><tr><th>Level</th><th>Area</th><th>Type</th><th class="n">m²</th></tr></thead><tbody>';
+  for (const L of S.levels) {
+    t += `<tr class="lvl"><td colspan="4">${esc(L.level)}</td></tr>`;
+    for (const r of L.rows) t += `<tr><td></td><td>${esc(r.name)}</td><td>${Core.typeLabel(r.type)}${r.type === 'void' ? ' (off ' + Core.typeLabel(r.counts) + ')' : ''}</td>${cell(r.area)}</tr>`;
+    const keys = Core.TYPES.map(x => x.key).filter(k => k in L.byType);
+    for (const k of keys.filter(k => L.rows.filter(r => r.counts === k).length > 1)) t += `<tr class="sub"><td></td><td colspan="2">${esc(L.level)} ${Core.typeLabel(k).toLowerCase()}${L.rows.some(r => r.type === 'void' && r.counts === k) ? ', net of voids' : ''}</td>${cell(L.byType[k])}</tr>`;
+  }
+  t += '<tr class="lvl"><td colspan="4">All levels</td></tr>';
+  for (const k of Core.TYPES.map(x => x.key).filter(k => k in S.byType)) t += `<tr class="sub"><td></td><td colspan="2">Total ${Core.typeLabel(k).toLowerCase()}${k === 'living' && S.rows.some(r => r.type === 'void' && r.counts === k) ? ', net of voids' : ''}</td>${cell(S.byType[k])}</tr>`;
+  t += `<tr class="tot"><td></td><td colspan="2">Total building area</td>${cell(S.total)}</tr></tbody></table>`;
+  return t;
+}
+function paintSummary() {
+  const S = Core.summarise(state.areas);
+  $('sumtable').innerHTML = summaryHTML();
+  $('sumtitle').textContent = 'Area summary' + (state.name ? ' – ' + state.name : '');
+  $('quick').innerHTML = S.rows.length ? `Living <b>${m2(S.living)}</b> · Other <b>${m2(S.other)}</b> · Total <b>${m2(S.total)}</b>` : '';
+}
+function summaryText() {
+  const S = Core.summarise(state.areas), out = [];
+  if (state.name) out.push(state.name);
+  for (const L of S.levels) { out.push(L.level); for (const r of L.rows) out.push('  ' + r.name + (r.type === 'void' ? ' (void)' : '') + '\t' + m2(r.area)); }
+  out.push('Totals');
+  for (const k of Core.TYPES.map(x => x.key).filter(k => k in S.byType)) out.push('  ' + Core.typeLabel(k) + '\t' + m2(S.byType[k]));
+  out.push('  Total building area\t' + m2(S.total));
+  return out.join('\n');
+}
+function staticSVG(w, h) {
+  const keep = state.draft; state.draft = null;                    // finished areas only
+  const hasAreas = state.areas.length, c = state.cursor;
+  if (hasAreas) state.cursor = { ...state.areas[0].pts[0] };       // keep the cursor out of the fitted bounds
+  const v = fitView(w, h, 80), body = buildSVG(v, w, h, false);
+  state.draft = keep; state.cursor = c;
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${w} ${h}" width="${w}" height="${h}"><rect width="${w}" height="${h}" fill="#fff"/>${body}</svg>`;
+}
+
+// ---- pointer: tap, drag a label, pan, pinch ------------------------------------------------------
+const svgEl = $('sheet'), ptrs = new Map();
+let gesture = null;
+const local = e => { const r = svgEl.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; };
+function zoomAt(sx, sy, f) {
+  const v = ui.view, wx = (sx - v.ox) / v.scale, wy = (v.oy - sy) / v.scale;
+  v.scale = Math.max(4, Math.min(400, v.scale * f)); v.ox = sx - wx * v.scale; v.oy = sy + wy * v.scale;
+}
+svgEl.addEventListener('pointerdown', e => {
+  svgEl.setPointerCapture(e.pointerId);
+  const p = local(e); ptrs.set(e.pointerId, p);
+  if (ptrs.size === 2) { const [a, b] = [...ptrs.values()]; gesture = { kind: 'pinch', d: Math.hypot(a.x - b.x, a.y - b.y), mx: (a.x + b.x) / 2, my: (a.y + b.y) / 2 }; return; }
+  const el = e.target.closest('[data-k]'), k = el ? el.dataset.k : 'bg';
+  gesture = { kind: k === 'label' ? 'label' : 'pan', k, el, start: p, last: p, moved: false, id: el && el.dataset.id ? +el.dataset.id : null, snapped: false };
+});
+svgEl.addEventListener('pointermove', e => {
+  if (!ptrs.has(e.pointerId) || !gesture) return;
+  const p = local(e); ptrs.set(e.pointerId, p);
+  if (gesture.kind === 'pinch' && ptrs.size === 2) {
+    const [a, b] = [...ptrs.values()], d = Math.hypot(a.x - b.x, a.y - b.y), mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2;
+    zoomAt(mx, my, d / gesture.d); ui.view.ox += mx - gesture.mx; ui.view.oy += my - gesture.my;
+    Object.assign(gesture, { d, mx, my }); return render();
+  }
+  if (gesture.kind === 'pinch') return;
+  const dx = p.x - gesture.last.x, dy = p.y - gesture.last.y;
+  if (!gesture.moved && Math.hypot(p.x - gesture.start.x, p.y - gesture.start.y) < 6) return;
+  gesture.moved = true; gesture.last = p;
+  if (gesture.kind === 'label') {
+    const a = state.areas.find(x => x.id === gesture.id); if (!a) return;
+    if (!gesture.snapped) { undoStack.push(JSON.stringify(state)); redoStack = []; gesture.snapped = true; }
+    a.label = { dx: (a.label ? a.label.dx : 0) + dx / ui.view.scale, dy: (a.label ? a.label.dy : 0) - dy / ui.view.scale };
+  } else { ui.view.ox += dx; ui.view.oy += dy; }
+  render();
+});
+function endPointer(e) {
+  if (!ptrs.has(e.pointerId)) return;
+  ptrs.delete(e.pointerId);
+  const g = gesture; if (!g) return;
+  if (g.kind === 'pinch') { if (ptrs.size === 0) gesture = null; return; }
+  gesture = null;
+  if (g.moved) { if (g.kind === 'label') persist(); return; }
+  if (e.type === 'pointercancel') return;
+  if (g.k === 'pt') return tapPoint({ x: +g.el.dataset.x, y: +g.el.dataset.y });
+  if (g.k === 'area' || g.k === 'label') {
+    if (state.draft) return say('Close or undo the area in progress before selecting another.', true);
+    ui.selected = ui.selected === g.id ? null : g.id; ui.buffer = ''; say(''); return render();
+  }
+  if (ui.selected) { ui.selected = null; say(''); return render(); }
+  if (state.draft) return;                                       // a stray tap must not move a wall in progress
+  const v = ui.view, snap = n => Math.round(n * 2) / 2;          // empty space: place the cursor on the half-metre grid
+  tapPoint({ x: snap((g.start.x - v.ox) / v.scale), y: snap((v.oy - g.start.y) / v.scale) });
+}
+svgEl.addEventListener('pointerup', endPointer);
+svgEl.addEventListener('pointercancel', endPointer);
+svgEl.addEventListener('wheel', e => { e.preventDefault(); const p = local(e); zoomAt(p.x, p.y, e.deltaY < 0 ? 1.12 : 1 / 1.12); render(); }, { passive: false });
+
+// ---- buttons and keys ----------------------------------------------------------------------------
+function key(k) {
+  if (k === 'back') ui.buffer = ui.buffer.slice(0, -1);
+  else if (ui.buffer.length < 24) ui.buffer += k;
+  ui.hint = ''; ui.warn = false; paintReadout();
+}
+function fit() { ui.view = fitView(svgEl.clientWidth, svgEl.clientHeight, 70); render(); }
+function zoomBtn(f) { zoomAt(svgEl.clientWidth / 2, svgEl.clientHeight / 2, f); render(); }
+$('keypad').parentElement.addEventListener('click', e => { const b = e.target.closest('[data-k]'); if (b) key(b.dataset.k); });
+$('dpad').addEventListener('click', e => { const b = e.target.closest('[data-dir]'); if (b) pressDir(+b.dataset.dir); });
+$('kEnter').onclick = enter; $('kMove').onclick = toggleMove; $('kUndo').onclick = undo; $('kRedo').onclick = redo;
+$('kClose').onclick = closeArea; $('kFit').onclick = fit; $('kZin').onclick = () => zoomBtn(1.25); $('kZout').onclick = () => zoomBtn(0.8);
+$('kTurnL').onclick = () => turn(-1); $('kTurnR').onclick = () => turn(1); $('kSplay').onclick = toggleSplay;
+$('sEdit').onclick = () => { const a = selectedArea(); if (a) askType(a); };
+$('sReopen').onclick = () => { const a = selectedArea(); if (a) reopen(a); };
+$('sDelete').onclick = () => { const a = selectedArea(); if (!a) return; ui.selected = null; mutate(() => { state.areas = state.areas.filter(x => x.id !== a.id); }); say('Area deleted. Undo brings it back.'); };
+$('sDone').onclick = () => { ui.selected = null; render(); };
+$('dlgTypes').onclick = e => { const b = e.target.closest('[data-type]'); if (b) { dlgCtx.type = b.dataset.type; paintDlg(); } };
+$('dlgLevels').onclick = e => { const b = e.target.closest('[data-level]'); if (b) { dlgCtx.level = b.dataset.level; paintDlg(); } };
+$('dlgDeduct').onchange = e => { dlgCtx.deduct = e.target.value; };
+$('dlgOk').onclick = dlgOk;
+$('dlgCancel').onclick = () => $('dlg').close();
+$('dlg').addEventListener('close', () => { if (dlgCtx) { dlgCtx = null; say('Not saved. Undo takes back the last wall; Close asks again.'); } });
+$('dlgName').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); dlgOk(); } });
+$('jobname').addEventListener('input', e => { state.name = e.target.value; persist(); paintSummary(); });
+
+const DIRKEYS = { ArrowUp: 0, ArrowRight: 90, ArrowDown: 180, ArrowLeft: 270, PageUp: 45, PageDown: 135, End: 225, Home: 315 };
+document.addEventListener('keydown', e => {
+  if ($('dlg').open || /^(INPUT|SELECT|TEXTAREA)$/.test(e.target.tagName)) return;
+  const mod = e.ctrlKey || e.metaKey, k = e.key;
+  if (mod && k.toLowerCase() === 'z') { e.preventDefault(); return e.shiftKey ? redo() : undo(); }
+  if (mod && k.toLowerCase() === 'y') { e.preventDefault(); return redo(); }
+  if (mod || e.altKey) return;
+  if (k in DIRKEYS) { e.preventDefault(); return pressDir(DIRKEYS[k]); }
+  if (/^[0-9.+\-*/]$/.test(k)) { e.preventDefault(); return key(k); }
+  if (k === 'Backspace') { e.preventDefault(); return key('back'); }
+  if (k === 'Enter') { e.preventDefault(); return enter(); }
+  if (k === 'Escape') { ui.buffer = ''; ui.pending = null; ui.selected = null; say(''); return render(); }
+  if (k === 'Delete' && selectedArea()) return $('sDelete').onclick();
+  const map = { m: toggleMove, c: closeArea, l: () => turn(-1), r: () => turn(1), s: toggleSplay, f: fit };
+  if (map[k.toLowerCase()]) { e.preventDefault(); map[k.toLowerCase()](); }
+});
+
+// ---- job file, print, picture ----------------------------------------------------------------------
+const fileBase = () => (state.name.trim().replace(/[^\w.-]+/g, '-') || 'building-areas');
+function download(blob, name) { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000); }
+function load(obj) {
+  if (!obj || !Array.isArray(obj.areas) || !obj.cursor) throw new Error('not a job file');
+  state = Object.assign(fresh(), obj); undoStack = []; redoStack = []; ui.selected = null; ui.buffer = ''; ui.pending = null; ui.sized = false;
+  persist(); render();
+}
+$('bSave').onclick = () => download(new Blob([JSON.stringify(state, null, 1)], { type: 'application/json' }), fileBase() + '.json');
+$('bOpen').onclick = () => $('file').click();
+$('file').onchange = async e => {
+  const f = e.target.files[0]; e.target.value = ''; if (!f) return;
+  try { load(JSON.parse(await f.text())); say('Opened ' + f.name + '.'); } catch (err) { say('That file is not a saved job from this calculator.', true); }
+};
+$('bNew').onclick = () => {
+  if ((state.areas.length || state.draft) && !confirm('Start a new job? The current sketch is cleared (Save it first if you need it).')) return;
+  load(fresh()); say('');
+};
+$('bPrint').onclick = () => window.print();
+window.addEventListener('beforeprint', () => { $('printsheet').innerHTML = (state.name ? `<h2>${esc(state.name)}</h2>` : '') + staticSVG(1100, 700); });
+$('bPng').onclick = () => {
+  if (!state.areas.length) return say('Nothing to save yet: close an area first.', true);
+  const w = 1600, h = 1000, img = new Image();
+  const url = URL.createObjectURL(new Blob([staticSVG(w, h)], { type: 'image/svg+xml' }));
+  img.onload = () => {
+    const c = document.createElement('canvas'); c.width = w * 2; c.height = h * 2;
+    c.getContext('2d').drawImage(img, 0, 0, w * 2, h * 2); URL.revokeObjectURL(url);
+    c.toBlob(b => download(b, fileBase() + '.png'), 'image/png');
+  };
+  img.src = url;
+};
+$('bCopy').onclick = async () => {
+  try { await navigator.clipboard.writeText(summaryText()); say('Totals copied.'); } catch (e) { say('Could not reach the clipboard. Select the table and copy it instead.', true); }
+};
+
+try { const saved = JSON.parse(localStorage.getItem(STORE) || 'null'); if (saved && Array.isArray(saved.areas)) state = Object.assign(fresh(), saved); } catch (e) {}
+window.addEventListener('resize', render);
+render();
+window.__bac = { get state() { return state; }, ui };          // for checks from the console
+})();
+</script>
+</body>
+</html>

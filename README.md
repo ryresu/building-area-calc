@@ -1,0 +1,64 @@
+# Building Area Calculator
+
+Sketches a building from tape or laser measurements and works out its floor areas, by level and by type.
+One file, no install, works offline: open `index.html` in a browser (Mac, Windows laptop or tablet).
+Companion to the Plan Area Calculator (`~/Dev/area-calc`), which does land areas from title plans.
+
+## Draw an area
+
+1. Type a wall length in metres, then tap a direction arrow. Or tap the direction first, type the length, press Enter.
+   Lengths are kept as typed and shown to two decimals. Sums work: `3.2+1.45`.
+2. Keep going around the building. Faint dashed circles mark the points that line up with where you started:
+   tap one to run the wall straight to it.
+3. Tap the first point (red ring) to close the area. If the last wall lands on the first point, it closes by itself.
+   A grey dashed line shows how far the cursor is from the first point as you go.
+4. Pick the type and the level, and name it if you want. The area is labelled on the sketch and added to the summary.
+
+Keyboard: number keys, arrow keys, Home / PgUp / End / PgDn for the diagonals, Enter, Backspace, Esc to clear,
+M move, C close, L / R turn, S splay, F fit, Ctrl/Cmd+Z undo, Shift+Ctrl/Cmd+Z redo.
+
+## Walls that are not square
+
+- **Turn L / Turn R:** type the angle in degrees, press Turn L or Turn R, then type the wall length and press Enter.
+  The turn is measured from the direction of the last wall.
+- **Splay:** press Splay, enter how far the wall runs each way (say 2 right, then 1.5 up), press Splay again.
+  One straight wall is drawn (2.50 m here). Needs only a tape, no angle.
+- The diagonal arrows draw 45-degree walls directly.
+
+Corners that are not square show their inside angle in red.
+
+## More than one area, voids, levels
+
+- **Next area:** tap a corner of a finished area to start from it, or tap empty space (the cursor lands on the
+  half-metre grid), or press Move and enter distances to shift the cursor without drawing.
+- **Void:** move the cursor to where the void sits inside the floor and draw it there. A shape drawn inside an existing
+  area is offered as a Void on that area's level. It shows hatched, with a negative area, and comes off that level's
+  living area (or whichever type you pick under "Void comes off").
+- **Levels:** all levels share one sheet. Draw each level beside the others and set its level when it closes.
+- **Fixing an area:** tap it, then Edit (type, level, name), Reopen (back to walls, so Undo can step through them),
+  Delete, or type a distance and an arrow to move the whole area. Drag a label to shift it.
+
+## Summary and output
+
+The table under the sketch lists every area by level, with voids negative, then totals by type across all levels and
+the total building area. Each area is rounded to two decimals first and the totals add the rounded figures, so the
+table always adds up.
+
+- **Save / Open:** the job as a `.json` file. The current job is also kept in the browser between visits.
+- **Print / PDF:** the sketch and the summary table.
+- **Save picture:** the sketch as a PNG for the report.
+- **Copy totals:** the summary as text.
+
+## How it is checked
+
+`node test.mjs` runs the maths: the floor from the recording of the old tablet app (it showed 84.7 m²), shapes with
+known areas, angled walls, label placement, typed sums, and a two-level summary with a void. Run it after any change
+to the `<script id="core">` block in `index.html`.
+
+## Limits
+
+- Metres only. No feet and inches.
+- No curved walls.
+- No Bluetooth laser input: lengths are typed.
+- Wall lengths of a finished area cannot be edited in place: Reopen it, Undo back to the wall, and redraw from there.
+- Areas are of the shape as drawn. What to measure to (outside of walls, inside, centreline) is the valuer's call.
