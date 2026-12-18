@@ -349,7 +349,7 @@ const STORE = 'building-area-calc.job';
 // Everything undo should restore lives in `state`. The view and what is being typed live in `ui`.
 let state = fresh();
 function fresh() { return { name: '', areas: [], draft: null, cursor: { x: 0, y: 0 }, lastBearing: 0, splayFrom: null, nextId: 1, lastLevel: 'Ground' }; }
-const ui = { buffer: '', pending: null, move: false, selected: null, hint: '', warn: false, view: { scale: 40, ox: 300, oy: 300 }, sized: false };
+const ui = { tapGuard: 400, buffer: '', pending: null, move: false, selected: null, hint: '', warn: false, view: { scale: 40, ox: 300, oy: 300 }, sized: false };
 let undoStack = [], redoStack = [];
 
 function mutate(fn) {
@@ -452,15 +452,16 @@ function toggleSplay() {
 
 // ---- areas -------------------------------------------------------------------------------------
 const selectedArea = () => state.areas.find(a => a.id === ui.selected) || null;
-let dlgCtx = null;
+let dlgCtx = null, dlgAt = 0;
 function askType(edit) {
   const pts = edit ? edit.pts : Core.ring(state.draft.pts);
   // A shape drawn inside an existing area is most likely a void on that area's level.
   const host = edit ? null : state.areas.find(a => a.type !== 'void' && Core.pointIn(Core.labelPoint(pts), a.pts));
+  const was = edit || (state.draft && state.draft.was) || null;      // an area being edited, or one that was reopened
   dlgCtx = { edit: edit || null, pts,
-    type: edit ? edit.type : (host ? 'void' : 'living'),
-    level: edit ? edit.level : (host ? host.level : state.lastLevel),
-    deduct: edit ? (edit.deduct || 'living') : (host ? host.type : 'living') };
+    type: was ? was.type : (host ? 'void' : 'living'),
+    level: was ? was.level : (host ? host.level : state.lastLevel),
+    deduct: was ? (was.deduct || 'living') : (host ? host.type : 'living') };
   $('dlgTitle').textContent = edit ? 'Edit area' : 'Area type';
   const d = state.draft && !edit ? state.draft.pts : null;
   const gap = d ? Core.dist(d[d.length - 1], d[0]) : 0;
@@ -468,8 +469,9 @@ function askType(edit) {
   if (gap >= Core.EPS) note += gap < 0.3 ? '  ·  missed the first point by ' + f2(gap) + ' m: check the lengths' : '  ·  closing wall ' + f2(gap) + ' m';
   if (Core.selfIntersects(pts)) note += '  ·  walls cross: check the sketch';
   $('dlgArea').textContent = note;
-  $('dlgName').value = edit ? (edit.name || '') : '';
+  $('dlgName').value = was ? (was.name || '') : '';
   paintDlg();
+  dlgAt = performance.now();
   $('dlg').showModal();
 }
 function paintDlg() {
@@ -495,7 +497,7 @@ function dlgOk() {
 function reopen(a) {
   if (state.draft) return say('Close or undo the area in progress first.', true);
   ui.selected = null;
-  mutate(() => { state.areas = state.areas.filter(x => x.id !== a.id); state.draft = { pts: a.pts.map(p => ({ ...p })) }; state.cursor = { ...a.pts[a.pts.length - 1] }; });
+  mutate(() => { state.areas = state.areas.filter(x => x.id !== a.id); state.draft = { pts: a.pts.map(p => ({ ...p })), was: { type: a.type, level: a.level, name: a.name, deduct: a.deduct } }; state.cursor = { ...a.pts[a.pts.length - 1] }; });
   say('Area reopened. Undo steps back through its walls; Close finishes it again.');
 }
 
@@ -751,6 +753,8 @@ $('sDone').onclick = () => { ui.selected = null; render(); };
 $('dlgTypes').onclick = e => { const b = e.target.closest('[data-type]'); if (b) { dlgCtx.type = b.dataset.type; paintDlg(); } };
 $('dlgLevels').onclick = e => { const b = e.target.closest('[data-level]'); if (b) { dlgCtx.level = b.dataset.level; paintDlg(); } };
 $('dlgDeduct').onchange = e => { dlgCtx.deduct = e.target.value; };
+// On a touch screen the tap that closed the shape also lands on the list that opens under the finger: ignore it.
+$('dlg').addEventListener('click', e => { if (performance.now() - dlgAt < ui.tapGuard) { e.stopPropagation(); e.preventDefault(); } }, true);
 $('dlgOk').onclick = dlgOk;
 $('dlgCancel').onclick = () => $('dlg').close();
 $('dlg').addEventListener('close', () => { if (dlgCtx) { dlgCtx = null; say('Not saved. Undo takes back the last wall; Close asks again.'); } });
